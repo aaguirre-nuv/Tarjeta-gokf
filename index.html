@@ -1,5 +1,5 @@
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tarjeta de partida</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,7 +42,7 @@
 html,body{margin:0;padding:0}
 body{
   background:var(--bg);color:var(--text);font-family:var(--body);
-  font-size:16px;line-height:1.4;padding-bottom:112px;
+  font-size:16px;line-height:1.4;padding-bottom:calc(104px + env(safe-area-inset-bottom));
   font-variant-numeric:tabular-nums;
 }
 button,input,select{font-family:inherit;font-size:inherit;color:inherit}
@@ -284,22 +284,32 @@ label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
 nav{
   position:fixed;bottom:0;left:0;right:0;z-index:30;display:flex;
   background:var(--surface);border-top:1px solid var(--line);
-  padding-bottom:env(safe-area-inset-bottom);
+  /* el max() despega la barra del borde aunque el movil no declare zona segura */
+  padding-bottom:max(10px,env(safe-area-inset-bottom));
 }
 nav button{
-  flex:1;padding:12px 4px 14px;font-family:var(--disp);font-weight:600;
-  letter-spacing:.12em;text-transform:uppercase;font-size:13px;color:var(--muted);
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  min-height:60px;padding:10px 2px 6px;font-family:var(--disp);font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;font-size:11px;color:var(--muted);
   border-top:3px solid transparent;margin-top:-1px;
 }
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;
+  stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
+/* accesos rapidos de la cabecera: la otra forma de moverse, sin bajar el pulgar */
+.saltos{display:flex;gap:8px;padding:0 12px 12px}
+.salto{flex:1;padding:9px 6px;border-radius:11px;background:var(--surface);
+  border:1px solid var(--line);color:var(--muted);font-family:var(--disp);
+  font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:12px}
+.salto.on{background:var(--surface2);color:var(--yellow);border-color:var(--yellow)}
 .hidden{display:none !important}
-.nuevaV{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);z-index:9;
+.nuevaV{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9;
   background:var(--surface2);border:1px solid var(--yellow);border-radius:999px;
   padding:8px 10px 8px 16px;font-size:13px;display:flex;align-items:center;gap:10px;
   box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .nuevaV button{background:var(--yellow);color:#14261C;border:0;border-radius:999px;
   padding:6px 14px;font-weight:600;font-size:13px;width:auto}
-.saveflag{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:var(--surface2);
+.saveflag{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--surface2);
   border:1px solid var(--line);border-radius:20px;padding:7px 16px;font-size:13px;color:var(--muted);
   opacity:0;transition:.3s;pointer-events:none;z-index:40}
 .saveflag.show{opacity:1}
@@ -311,13 +321,21 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
     <span id="courseName">Golf Santander · Amarillas</span>
     <span class="modo" id="modeLabel">Nueve Puntos</span>
   </div>
-  <div class="holebar" id="holebar">
-    <button class="navbtn" id="prevH" aria-label="Hoyo anterior">‹</button>
-    <div class="teemark">
-      <div class="num"><small>Hoyo</small><span id="holeNum">1</span></div>
-      <div class="meta"><span id="holePar">Par 4</span><br><span id="holeSi">Hcp 7</span></div>
+  <div id="holebar">
+    <div class="holebar">
+      <button class="navbtn" id="prevH" aria-label="Hoyo anterior">‹</button>
+      <div class="teemark">
+        <div class="num"><small>Hoyo</small><span id="holeNum">1</span></div>
+        <div class="meta"><span id="holePar">Par 4</span><br><span id="holeSi">Hcp 7</span></div>
+      </div>
+      <button class="navbtn" id="nextH" aria-label="Hoyo siguiente">›</button>
     </div>
-    <button class="navbtn" id="nextH" aria-label="Hoyo siguiente">›</button>
+    <div class="saltos">
+      <button class="salto" data-ir="tarjeta">Tarjeta</button>
+      <button class="salto on" data-ir="hoyo">Hoyo</button>
+      <button class="salto" data-ir="stats">Resultados</button>
+      <button class="salto" data-ir="ajustes">Ajustes</button>
+    </div>
   </div>
 </header>
 
@@ -406,10 +424,10 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
 </main>
 
 <nav>
-  <button data-v="hoyo" class="on">Hoyo</button>
-  <button data-v="tarjeta">Tarjeta</button>
-  <button data-v="stats">Stats</button>
-  <button data-v="ajustes">Ajustes</button>
+  <button data-v="tarjeta"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg>Tarjeta</button>
+  <button data-v="hoyo" class="on"><svg viewBox="0 0 24 24"><path d="M7 21V3l10 3.5L7 10"/><ellipse cx="7" cy="20" rx="4.5" ry="1.6"/></svg>Hoyo</button>
+  <button data-v="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Resultados</button>
+  <button data-v="ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>Ajustes</button>
 </nav>
 <div class="saveflag" id="saveflag">Guardado</div>
 
@@ -1325,11 +1343,17 @@ function pintaTodo(){pintaHoyo();pintaTarjeta();pintaAjustes();pintaStats();}
 function irA(v){
   ['hoyo','tarjeta','stats','ajustes'].forEach(x=>document.getElementById('view-'+x).classList.toggle('hidden',x!==v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('.salto').forEach(b=>b.classList.toggle('on',b.dataset.ir===v));
   document.getElementById('holebar').classList.toggle('hidden',v==='ajustes'||v==='stats');
   if(v==='stats') pintaStats();
+  if(v==='ajustes') pintaAjustes();
   window.scrollTo(0,0);
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>irA(b.dataset.v));
+document.querySelectorAll('.salto').forEach(b=>b.onclick=()=>irA(b.dataset.ir));
+// la cabecera tambien navega: el campo y la modalidad llevan a donde se cambian
+document.getElementById('courseName').onclick=()=>irA('ajustes');
+document.getElementById('modeLabel').onclick=()=>irA('ajustes');
 document.getElementById('prevH').onclick=()=>{if(S.hole>0){S.hole--;save();pintaHoyo();pintaTarjeta();}};
 document.getElementById('nextH').onclick=()=>{if(S.hole<17){S.hole++;save();pintaHoyo();pintaTarjeta();}};
 
