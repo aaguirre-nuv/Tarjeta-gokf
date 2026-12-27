@@ -940,9 +940,14 @@ function pintaHoyo(){
   const sk = S.mode==='skins' ? skinsDetalle()[h] : null;
   const box=document.getElementById('players'); box.innerHTML='';
   const bbbOn = S.mode==='bbb';
+  /* Esta pantalla es la del partido: los golpes que se enseñan son los que
+     deciden las bolas del recuadro de parejas de abajo, o sea los reducidos
+     si se juega a matchplay. El hándicap completo de cada uno está en la
+     Tarjeta y en Resultados, que son su vuelta. */
   act().forEach(p=>{
     const g=S.scores[h][p.i];
-    const rec=recibidos(hjuego(p.i),S.si[h]);
+    const hj=hjuegoMatch(p.i);
+    const rec=recibidos(hj,S.si[h]);
     const nt=g==null?null:g-rec;
     const d=nt==null?null:nt-S.par[h];
     let pts = P? (Math.round(P[p.i]*10)/10) : '—';
@@ -955,7 +960,7 @@ function pintaHoyo(){
     el.innerHTML=`
       <div class="who">
         <div class="pname">${esc(p.name||'Jugador '+(p.i+1))}</div>
-        <div class="ptag">Hcp ${p.hcp}${S.hcpMode==='exacto'?' · j '+hjuego(p.i):''}${
+        <div class="ptag">Hcp ${p.hcp}${S.hcpMode==='exacto'?' · j '+hj:''}${
           rec>0?`<span class="golpe">+${rec}</span>`
           :rec<0?'<span class="golpe menos">−1</span>':''}</div>
       </div>
@@ -1009,8 +1014,6 @@ function pintaHoyo(){
           <div class="pjh">${r?(r.p[k]?'+'+r.p[k]:'0'):'—'}</div>
           <div class="pjt">${hasta[k]}</div></div>`;
       }).join('')+
-      (esMatch()?'<div class="pjft">Para el partido los golpes se cuentan desde el h\u00e1ndicap m\u00e1s bajo, '+
-        'as\u00ed que estos netos no son los de arriba.</div>':'')+
       `<div class="pjft">${r?detalleHoyo(r):'Faltan golpes por meter en este hoyo'}</div>`+
       `<div class="pjft"><b>${esc(marcador(hasta,'Tras el hoyo '+(h+1)+': '))}</b></div>`+
       (ultimo>h ? `<div class="pjft">${esc(marcador(ac,'Con los '+(ultimo+1)+' hoyos metidos: '))}</div>` : '')+
