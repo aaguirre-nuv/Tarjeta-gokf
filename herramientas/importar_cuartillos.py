@@ -10,30 +10,54 @@ valor de campo y slope por juego de barras). De jugadores.json, los socios de
 la temporada. No se copia nada más: la licencia y el nombre completo se quedan
 donde están.
 
-El hándicap sale de DOS sitios, quedándose con la fecha más reciente:
-handicaps.json tiene las actualizaciones federativas, pero lleva sin tocarse
-desde el 2025-11-22, así que por sí solo da datos de hace más de un año. Las
-tarjetas guardan el hándicap con el que cada uno jugó cada torneo (campo hcp),
-y esas sí están al día. Con la temporada en curso y la anterior basta: sale lo
-mismo que mirando las seis, y así la app puede refrescarlo sin bajarse 1,7 MB.
+El hándicap sale del Worker del club, que es la única fuente viva:
+GET /handicaps/<licencia> devuelve la serie de cada socio desde su base D1,
+que un cron refresca con lo que publica golfdirecto. Es público a propósito
+(«el hándicap lo ve todo el mundo», 2026-12-08).
+
+Los JSON del repo no valen por sí solos: handicaps.json lleva sin tocarse
+desde el 2025-11-22, y las tarjetas solo traen el hándicap del día de cada
+torneo, así que entre torneos se quedan atrás. Se usan de respaldo, con la
+temporada en curso y la anterior, por si el Worker no responde.
 
     python3 herramientas/importar_cuartillos.py                  # repo al lado
     python3 herramientas/importar_cuartillos.py --repo ../otro
     python3 herramientas/importar_cuartillos.py --url            # desde la web
 """
-import argparse, json, os, sys, urllib.request
+import argparse, json, os, sys, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 WEB = 'https://aaguirre-nuv.github.io/cuartillos-golf-/datos/'
+WORKER = 'https://cuartillos.cuartillos-golf.workers.dev/handicaps/'
+# Cloudflare rechaza el User-Agent por defecto de urllib con un 403
+AGENTE = 'tarjeta-golf/1.0'
 AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def carga(nombre, repo, url):
     if url:
-        with urllib.request.urlopen(WEB + nombre, timeout=30) as r:
-            return json.loads(r.read().decode('utf-8'))
+        return pide(WEB + nombre)
     with open(os.path.join(repo, 'datos', nombre), encoding='utf-8') as f:
         return json.load(f)
+
+
+def pide(url, timeout=30):
+    req = urllib.request.Request(url, headers={'User-Agent': AGENTE, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+
+def del_worker(licencias):
+    """El último hándicap de cada licencia según el Worker del club."""
+    def una(lic):
+        try:
+            serie = (pide(WORKER + lic, 20) or {}).get('serie') or []
+            return lic, (serie[-1]['f'], serie[-1]['h']) if serie else None
+        except Exception:
+            return lic, None
+    with ThreadPoolExecutor(6) as ex:
+        return {lic: v for lic, v in ex.map(una, licencias) if v}
 
 
 def campos(datos):
@@ -81,15 +105,17 @@ def ultimo_handicap(hcp, tarjetas):
     return u
 
 
-def jugadores(jug, ultimo, temporada):
+def jugadores(jug, ultimo, worker, temporada):
     salida = []
     for j in jug:
         if j.get('temporada') != temporada:
             continue
         if j.get('tipoParticipacion') == 'No':           # no juega esta temporada
             continue
-        u = ultimo.get(j['nombre'])
+        lic = j.get('licencia')
+        u = worker.get(lic) or ultimo.get(j['nombre'])   # el Worker manda; los JSON son respaldo
         salida.append({'n': j['nombre'],
+                       'l': lic,                         # para refrescar desde la app
                        'h': u[1] if u else None,
                        'f': u[0] if u else None})
     salida.sort(key=lambda p: p['n'])
@@ -101,6 +127,8 @@ def main():
     ap.add_argument('--repo', default=os.path.join(os.path.dirname(AQUI), 'cuartillos-golf-'))
     ap.add_argument('--url', action='store_true', help='leer de la web en vez del repo de al lado')
     ap.add_argument('--temporada', type=int, default=0, help='por defecto, la más reciente')
+    ap.add_argument('--sin-worker', action='store_true', dest='sin_worker',
+                    help='no consultar el Worker; solo los JSON del repo (datos más viejos)')
     ap.add_argument('--salida', default=os.path.join(AQUI, 'datos', 'cuartillos.json'))
     a = ap.parse_args()
 
@@ -118,8 +146,14 @@ def main():
             tarjetas.append(carga('tarjetas_%d.json' % t, a.repo, a.url))
         except Exception:
             pass                                          # esa temporada puede no existir
+    socios = [j for j in jug if j.get('temporada') == temporada
+              and j.get('tipoParticipacion') != 'No' and j.get('licencia')]
+    worker = {} if a.sin_worker else del_worker([j['licencia'] for j in socios])
+    if not a.sin_worker and len(worker) < len(socios):
+        print('  aviso: el Worker respondió por %d de %d; el resto sale de los JSON'
+              % (len(worker), len(socios)))
     cs, descartados = campos(camp)
-    js = jugadores(jug, ultimo_handicap(hcp, tarjetas), temporada)
+    js = jugadores(jug, ultimo_handicap(hcp, tarjetas), worker, temporada)
 
     out = {'generado': date.today().isoformat(),
            'origen': 'aaguirre-nuv/cuartillos-golf-',
