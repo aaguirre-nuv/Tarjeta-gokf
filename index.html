@@ -9,6 +9,27 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icono-192.png" type="image/png">
+<script>
+/* Red de seguridad: si el navegador no entiende el script principal, la
+   pantalla se queda en blanco sin decir nada. Esto al menos lo cuenta.
+   Escrito en sintaxis antigua a propósito. */
+window.addEventListener('error', function (e) {
+  if (document.getElementById('fatal')) return;
+  var raiz = document.body || document.documentElement;
+  if (!raiz) return;
+  var d = document.createElement('div');
+  d.id = 'fatal';
+  d.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;' +
+    'background:#0D211B;color:#EDF2EA;padding:28px;overflow:auto;' +
+    'font:16px/1.5 -apple-system,system-ui,Helvetica,Arial,sans-serif');
+  d.innerHTML = '<h1 style="font-size:20px;margin:0 0 12px">No se ha podido abrir la tarjeta</h1>' +
+    '<p style="margin:0 0 12px">Lo más probable es que este navegador sea demasiado antiguo. ' +
+    'Hace falta un iPhone con iOS 11.3 o posterior, o un Android al día.</p>' +
+    '<p style="margin:0;color:#8FAF9F;font-size:13px">Detalle: ' +
+    String((e && e.message) || e).replace(/</g, '&lt;') + '</p>';
+  raiz.appendChild(d);
+});
+</script>
 <style>
 /* tipografias servidas desde el propio repo: la app no necesita red para verse bien */
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/barlow-500-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
@@ -490,7 +511,7 @@ function cargaCuartillos(){
 /* clave de comparacion: sin mayusculas, sin acentos y sin espacios de mas,
    para que "Alvaro", "Álvaro" y "alvaro " sean el mismo jugador */
 function clave(s){
-  return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .toLowerCase().replace(/\s+/g,' ').trim();
 }
 const esHueco = n => !n || /^jugador\s*\d*$/i.test(String(n).trim());
@@ -536,7 +557,7 @@ function renombraRoster(prev,next,hcp){
   if(esHueco(b)){ ROSTER.splice(k,1); dbSet('jugadores',ROSTER); return; }
   const j=iRoster(b);
   if(j>=0 && j!==k) ROSTER.splice(k,1);          // ya existia: se funden
-  else ROSTER[k]={n:b,h:hcp??ROSTER[k].h,m:S.hcpMode};
+  else ROSTER[k]={n:b,h:(hcp==null?ROSTER[k].h:hcp),m:S.hcpMode};
   dbSet('jugadores',ROSTER);
 }
 
@@ -665,7 +686,7 @@ function campoActual(){ return (S.campo==='x'||S.campo==null)?null:campoPorId(S.
 const parTotal = ()=>S.par.reduce((a,b)=>a+b,0);
 // hándicap de juego: exacto x slope/113 + (valor de campo - par)
 function hjuegoBase(pi){
-  const h=+(S.players[pi]?.hcp)||0;
+  const h=+((S.players[pi]||{}).hcp)||0;
   if(S.hcpMode!=='exacto') return Math.round(h);
   const vc=+S.vc, sl=+S.sl;
   if(!vc||!sl) return Math.round(h);
@@ -1318,13 +1339,13 @@ function pintaAjustes(){
     const j=iRoster(nn);
     if(j>=0 && j!==k) ROSTER.splice(k,1);           // se funde con el que ya existia
     else ROSTER[k]={...ROSTER[k],n:nn};
-    dbSet('jugadores',ROSTER); pintaAjustes();
+    dbSet('jugadores',ROSTER); luego(pintaAjustes);
   });
   sl.querySelectorAll('[data-rh]').forEach(el=>el.onchange=()=>{
     const k=+el.dataset.rh;
     // tocarlo a mano lo desvincula de Cuartillos: a partir de ahora es tuyo
     ROSTER[k]={...ROSTER[k],h:parseFloat(el.value)||0,l:null};
-    dbSet('jugadores',ROSTER); pintaAjustes();
+    dbSet('jugadores',ROSTER); luego(pintaAjustes);
   });
   sl.querySelectorAll('[data-rx]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.rx;
@@ -1366,12 +1387,12 @@ function pintaAjustes(){
       renombraRoster(el.dataset.prev, el.value, S.players[i].hcp);
       el.dataset.prev=el.value;
       syncRoster(); save();
-      if(visible()!==antes) pintaAjustes();
+      if(visible()!==antes) luego(pintaAjustes);
     };
   });
   sl.querySelectorAll('[data-h]').forEach(el=>{
     el.oninput=()=>{ S.players[+el.dataset.h].hcp=parseFloat(el.value)||0; save(); pintaHoyo(); pintaTarjeta(); };
-    el.onchange=()=>{ const antes=visible(); syncRoster(); save(); if(visible()!==antes) pintaAjustes(); };
+    el.onchange=()=>{ const antes=visible(); syncRoster(); save(); if(visible()!==antes) luego(pintaAjustes); };
   });
 
   const mok=modsOk();
@@ -1425,7 +1446,7 @@ function pintaAjustes(){
     inp.value=pct();
     inp.onchange=()=>{
       const v=Math.max(0,Math.min(200,Math.round(+inp.value||0)));
-      S.pct=v; inp.value=v; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+      S.pct=v; inp.value=v; save(); luego(()=>{ pintaAjustes(); pintaHoyo(); pintaTarjeta(); });
     };
     document.getElementById('pctChips').innerHTML=[100,90,75,50].map(v=>
       `<button class="chip sm" data-pct="${v}" ${pct()===v?'style="background:var(--yellow);color:#14261C"':''}>${v}%</button>`
@@ -1455,7 +1476,7 @@ function pintaAjustes(){
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   };
   const vci=document.getElementById('cVc'), sli=document.getElementById('cSl');
-  vci.value=S.vc??''; sli.value=S.sl??'';
+  vci.value=(S.vc==null?'':S.vc); sli.value=(S.sl==null?'':S.sl);
   vci.oninput=()=>{S.vc=parseFloat(vci.value)||0;save();pintaHoyo();pintaTarjeta();};
   sli.oninput=()=>{S.sl=+sli.value||0;save();pintaHoyo();pintaTarjeta();};
 
@@ -1518,7 +1539,7 @@ function pintaAjustes(){
     EXTRA[k]={...EXTRA[k],n:nn}; dbSet('campos',EXTRA); invalidaCampos();
     if(S.name===era) S.name=nn;
     if(S.base && clave(S.base)===clave(era)) S.base=nn;
-    save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    save(); luego(()=>{ pintaAjustes(); pintaHoyo(); pintaTarjeta(); });
   });
   mc.querySelectorAll('[data-cx]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.cx, fuera=EXTRA[k];
@@ -1550,8 +1571,14 @@ function pintaAjustes(){
       `<td><input data-par="${i}" type="number" inputmode="numeric" value="${pr}"></td>`+
       `<td><input data-si="${i}" type="number" inputmode="numeric" value="${S.si[i]}"></td></tr>`
     ).join('')+'</tbody></table>';
-  document.querySelectorAll('[data-par]').forEach(el=>el.onchange=()=>{S.par[+el.dataset.par]=+el.value||4;aCustom();save();pintaAjustes();pintaHoyo();pintaTarjeta();});
-  document.querySelectorAll('[data-si]').forEach(el=>el.onchange=()=>{S.si[+el.dataset.si]=+el.value||1;aCustom();save();pintaAjustes();pintaHoyo();pintaTarjeta();});
+  document.querySelectorAll('[data-par]').forEach(el=>el.onchange=()=>{
+    S.par[+el.dataset.par]=+el.value||4; aCustom(); save();
+    luego(()=>{ pintaAjustes(); pintaHoyo(); pintaTarjeta(); });
+  });
+  document.querySelectorAll('[data-si]').forEach(el=>el.onchange=()=>{
+    S.si[+el.dataset.si]=+el.value||1; aCustom(); save();
+    luego(()=>{ pintaAjustes(); pintaHoyo(); pintaTarjeta(); });
+  });
 
   const na=document.getElementById('nuevaAviso');
   na.classList.toggle('hidden', !!S.iniciada);
@@ -1772,7 +1799,11 @@ function nuevaPartida(){
     campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs,match:S.match,pct:S.pct};
   S=Object.assign(fresh(),keep); S.iniciada=false; save(); pintaTodo();
 }
-function esc(s){return String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
+function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
+/* Repintar desde un onchange puede estallar ("The node to be removed is no
+   longer a child of this node"): el navegador sigue procesando el blur del
+   campo que vamos a sustituir. Se repinta justo después, ya terminado. */
+function luego(fn){ setTimeout(fn,0); }
 function pintaTodo(){pintaHoyo();pintaTarjeta();pintaAjustes();pintaStats();}
 function irA(v){
   if(!S.iniciada && (v==='tarjeta'||v==='hoyo')) v='ajustes';   // todavia no hay partida
