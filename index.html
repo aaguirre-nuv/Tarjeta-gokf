@@ -424,6 +424,14 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
         </div>
         <button class="sw" id="swNet" aria-label="Jugar con hándicap"><i></i></button>
       </div>
+      <div class="field hidden" id="pctBox" style="margin-top:14px">
+        <label for="cPct">Porcentaje de hándicap</label>
+        <div class="two">
+          <input id="cPct" type="number" inputmode="numeric" step="1" min="0" max="200">
+          <div class="chips" id="pctChips"></div>
+        </div>
+        <p class="note" id="pctInfo"></p>
+      </div>
     </div>
 
     <div class="card" id="accionesBox"></div>
@@ -565,7 +573,8 @@ const MODES = {
 };
 function modLabel(){
   if(S.mode==='medal') return S.net?'Medal neto':'Medal scratch';
-  return MODES[S.mode].n+(esMatch()?' · matchplay':'')+(S.net?'':' · bruto');
+  return MODES[S.mode].n+(esMatch()?' · matchplay':'')+
+    (S.net&&pct()!==100?' · '+pct()+'%':'')+(S.net?'':' · bruto');
 }
 function modsOk(){ const n=act().length; return Object.entries(MODES).filter(([k,m])=>n>=m.min && n<=(m.max||4)); }
 
@@ -573,7 +582,7 @@ let S = null;
 function fresh(){
   return {
     name:'Golf Santander · Amarillas',
-    mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]], match:false,
+    mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]], match:false, pct:100,
     iniciada:false,
     campo:'b:6', hcpMode:'exacto', vc:71.1, sl:138,
     players:[
@@ -655,12 +664,17 @@ function hjuegoBase(pi){
    la partida: quien menos tiene juega scratch y los demás reciben solo la
    diferencia. A stroke cada uno recibe el suyo entero. */
 const esMatch = ()=> S.mode==='parejas' && !!S.match;
+/* Porcentaje de hándicap de la partida. Sin valor impuesto: 100 es el entero,
+   y cada formato pone el suyo (90 es lo habitual en fourball). Se aplica antes
+   de restar el más bajo, que es el orden del reglamento. */
+const pct = ()=> { const v=+S.pct; return isFinite(v)&&v>=0 ? v : 100; };
+const conPct = pi => Math.round(hjuegoBase(pi)*pct()/100);
 function hjuegoMin(){
   const A=act(); if(!A.length) return 0;
-  return Math.min(...A.map(p=>hjuegoBase(p.i)));
+  return Math.min(...A.map(p=>conPct(p.i)));
 }
 function hjuego(pi){
-  return hjuegoBase(pi) - (esMatch() ? hjuegoMin() : 0);
+  return conPct(pi) - (esMatch() ? hjuegoMin() : 0);
 }
 function recibidos(hcp,si){
   if(!S.net) return 0;
@@ -1334,6 +1348,29 @@ function pintaAjustes(){
   document.getElementById('swNet').className='sw'+(S.net?' on':'');
   document.getElementById('swNet').onclick=()=>{S.net=!S.net;save();pintaAjustes();pintaHoyo();pintaTarjeta();};
 
+  // porcentaje de hándicap: solo tiene sentido si se juega con hándicap
+  const pbx=document.getElementById('pctBox');
+  pbx.classList.toggle('hidden', !S.net);
+  if(S.net){
+    const inp=document.getElementById('cPct');
+    inp.value=pct();
+    inp.onchange=()=>{
+      const v=Math.max(0,Math.min(200,Math.round(+inp.value||0)));
+      S.pct=v; inp.value=v; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    };
+    document.getElementById('pctChips').innerHTML=[100,90,75,50].map(v=>
+      `<button class="chip sm" data-pct="${v}" ${pct()===v?'style="background:var(--yellow);color:#14261C"':''}>${v}%</button>`
+    ).join('');
+    document.querySelectorAll('[data-pct]').forEach(el=>el.onclick=()=>{
+      S.pct=+el.dataset.pct; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    });
+    const A=act();
+    document.getElementById('pctInfo').innerHTML = pct()===100
+      ? 'Cada uno con su h\u00e1ndicap de juego entero. Baja el porcentaje si tu formato lo pide.'
+      : 'Al '+pct()+'%'+(esMatch()?', y luego se resta el m\u00e1s bajo':'')+'. '+
+        (A.length?'Queda en '+A.map(p=>esc((motes()[p.i]||corto(p)))+' '+hjuego(p.i)).join(' \u00b7 '):'');
+  }
+
   // ---- selector de campo ----
   const sel=document.getElementById('cSel');
   const GRUPOS=[['Mis campos','mios'],['Guardados','guardados'],['Cuartillos','cuartillos']];
@@ -1498,8 +1535,8 @@ function aplicaOrden(orden){
 function nombreMasBajo(){
   const A=act(); if(!A.length) return 'El de menos hándicap';
   const m=motes();
-  const min=Math.min(...A.map(p=>hjuegoBase(p.i)));
-  const q=A.filter(p=>hjuegoBase(p.i)===min).map(p=>m[p.i]||corto(p));
+  const min=Math.min(...A.map(p=>conPct(p.i)));
+  const q=A.filter(p=>conPct(p.i)===min).map(p=>m[p.i]||corto(p));
   return q.length>1 ? q.join(' y ') : q[0];
 }
 
@@ -1663,7 +1700,7 @@ function aCustom(){
 }
 function nuevaPartida(){
   const keep={players:S.players,mode:S.mode,net:S.net,par:S.par,si:S.si,name:S.name,
-    campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs,match:S.match};
+    campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs,match:S.match,pct:S.pct};
   S=Object.assign(fresh(),keep); S.iniciada=false; save(); pintaTodo();
 }
 function esc(s){return String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
