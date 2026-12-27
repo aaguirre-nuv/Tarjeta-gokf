@@ -398,6 +398,8 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
       <div id="cardTable"></div>
     </div>
     <p class="note" id="cardLegend"></p>
+    <div class="sect-title hidden" id="indivTit">Individual</div>
+    <div class="card hidden" id="indivBox" style="padding:10px 0 4px"></div>
   </section>
 
   <!-- ===== VISTA ESTADÍSTICAS ===== -->
@@ -855,6 +857,45 @@ function stbHoyo(pi,h){
   const v=S.scores[h][pi]; if(v==null) return null;
   return Math.max(0, S.par[h]+2-(v-recibidos(hjuego(pi),S.si[h])));
 }
+/* La vuelta de cada uno con su hándicap entero, al margen del ajuste del
+   matchplay y del porcentaje: en parejas sigues jugando tu propia vuelta. */
+function metricaEntera(pi){
+  const hb=hjuegoBase(pi);
+  const m={g:0,n:0,bru:0,net:0,hb};
+  for(let h=0;h<18;h++){
+    const v=S.scores[h][pi]; if(v==null) continue;
+    m.n++; m.g+=v; m.bru+=v-S.par[h];
+    m.net+=(v-recibidos(hb,S.si[h]))-S.par[h];
+  }
+  return m;
+}
+
+/* Solo hace falta enseñarla cuando el hándicap que se juega no es el entero. */
+const hcpAjustado = ()=> S.net && (esMatch() || pct()!==100);
+
+function pintaIndividual(){
+  const t=document.getElementById('indivTit'), b=document.getElementById('indivBox');
+  if(!t||!b) return;
+  const A=act();
+  if(!hcpAjustado() || !A.length){ t.classList.add('hidden'); b.classList.add('hidden'); b.innerHTML=''; return; }
+  t.classList.remove('hidden'); b.classList.remove('hidden');
+  const st=A.map(p=>({...p, ...metricaEntera(p.i)}));
+  const orden=[...st].sort((a,b2)=> (a.n?a.net:1e9)-(b2.n?b2.net:1e9) || a.bru-b2.bru);
+  b.innerHTML='<div class="lbh"><span class="pos"></span><span class="who">Con el hándicap entero</span>'+
+    '<span class="res">Golpes</span><span class="ap">Bruto</span>'+
+    '<span class="en" style="flex:0 0 46px;text-align:right;font-size:11px">Neto</span></div>'+
+    orden.map((p,k)=>`<div class="lbrow">`+
+      `<span class="pos">${k+1}</span>`+
+      `<span class="who"><b>${esc(corto(p))}</b><small>Hcp ${p.hcp} · juego ${p.hb}</small></span>`+
+      `<span class="res">${p.n?p.g:'–'}</span>`+
+      `<span class="ap">${p.n?bdg(p.bru,'brt'):'<span class="net even">—</span>'}</span>`+
+      `<span class="en" style="flex:0 0 46px;text-align:right">${p.n?bdg(p.net):'<span class="net even">—</span>'}</span>`+
+      '</div>').join('')+
+    '<p class="note" style="margin:8px 12px 4px">Tu vuelta de siempre, con tu h\u00e1ndicap de juego completo'+
+    (esMatch()?', sin la resta del matchplay':'')+(pct()!==100?' y sin el '+pct()+'%':'')+
+    '. No cuenta para el resultado de las parejas.</p>';
+}
+
 function metricas(pi){
   const m={g:0,n:0,ida:0,vta:0,bru:0,net:0,stb:0,eag:0,bir:0,par:0,bog:0,dbl:0,p3:[0,0],p4:[0,0],p5:[0,0]};
   for(let h=0;h<18;h++){
@@ -1144,6 +1185,7 @@ function pintaTarjeta(){
     }
   });
   document.getElementById('cardTable').innerHTML=html;
+  pintaIndividual();
 
   document.querySelectorAll('.lbrow').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.o; S.open = S.open===i ? null : i; save(); pintaTarjeta();
