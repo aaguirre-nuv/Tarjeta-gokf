@@ -828,18 +828,69 @@ function skinsDetalle(){
 }
 
 // ---- juego por parejas: mejor bola 2 puntos, peor bola 1, y los verdes ----
-function parejasCalc(){
-  const [PA,PB]=S.pairs;
+/* Con un contexto se puede calcular el partido de una vuelta archivada, sin
+   repetir la lógica en otro sitio. Sin él, usa la partida en curso. */
+function ctxPartida(){
+  const m=motes();
+  return {pairs:S.pairs, net:(h,i)=>netMatch(h,i), scores:S.scores, par:S.par,
+          mote:i=>m[i]||corto({...S.players[i],i}), nombreP:k=>nombrePareja(k)};
+}
+
+/* Rehacer el partido de una vuelta ya archivada. Lo que no se guardaba era el
+   emparejamiento ni si se jugaba a matchplay; lo primero se deduce de los
+   nombres de las parejas y lo segundo se prueba: se calcula con y sin la
+   resta del hándicap más bajo y se queda con la que reproduce los puntos que
+   quedaron guardados. Si ninguna cuadra, no se inventa nada. */
+function reconstruyeParejas(r){
+  if(!r || !r.parejas || r.parejas.length!==2) return null;
+  if(!r.scores || !r.parCampo || !r.siCampo || !r.jug || r.jug.length!==4) return null;
+  const col=r.jug.map((j,n)=>(j.i==null?n:j.i));
+  const nombres=[]; col.forEach((cl,n)=>{ nombres[cl]=String(r.jug[n].n||''); });
+  const hj=[];     col.forEach((cl,n)=>{ hj[cl]=+r.jug[n].hj||0; });
+  const presentes=col.slice().sort((a,b)=>a-b);
+  const motesCol=motesDe(presentes.map(i=>nombres[i]));
+  const mote={}; presentes.forEach((i,k)=>{ mote[i]=motesCol[k]; });
+  // emparejar por el nombre que quedó guardado: "A + B"
+  const pairs=r.parejas.map(x=>String(x.n).split(' + ').map(t=>{
+    const q=clave(t);
+    return presentes.find(i=>clave(mote[i])===q);
+  }));
+  if(pairs.some(pr=>pr.length!==2 || pr.some(v=>v==null))) return null;
+  const neto=r.net!==false;
+  // si la vuelta guardó el criterio, no hay nada que adivinar
+  const opciones = r.match==null ? [false,true] : [!!r.match];
+  for(const resta of opciones){
+    const bajo=Math.min(...presentes.map(i=>hj[i]));
+    const h2={}; presentes.forEach(i=>{ h2[i]=hj[i]-(resta?bajo:0); });
+    const c={pairs, scores:r.scores, par:r.parCampo,
+      net:(h,i)=>{ const v=(r.scores[h]||[])[i]; return v==null?null:v-recibidosHist(h2[i],r.siCampo[h],neto); },
+      mote:i=>mote[i], nombreP:k=>r.parejas[k].n};
+    const {res,tot,ac}=parejasCalc(c);
+    /* No basta con que cuadren los puntos: con y sin la resta pueden salir los
+       mismos totales de pareja y cambiar solo el reparto por jugador. Se
+       comprueba todo lo que quedó guardado. */
+    const cuadra=[0,1].every(k=>
+      ac[k]===r.parejas[k].pts && tot[k].mb===r.parejas[k].mb &&
+      tot[k].pb===r.parejas[k].pb && tot[k].ex===r.parejas[k].ex &&
+      tot[k].gan===r.parejas[k].gan);
+    if(!cuadra) continue;
+    return {hoyo:res.map(x=>x?x.p[0]-x.p[1]:null), stats:estadisticasParejas(c)};
+  }
+  return null;
+}
+function parejasCalc(ctx){
+  const c=ctx||ctxPartida();
+  const [PA,PB]=c.pairs;
   const res=[]; let ac=[0,0];
   const tot=[{mb:0,pb:0,ex:0,pt:0,gan:0,emp:0},{mb:0,pb:0,ex:0,pt:0,gan:0,emp:0}];
   for(let h=0;h<18;h++){
-    const nt=i=>netMatch(h,i);
+    const nt=i=>c.net(h,i);
     const na=[nt(PA[0]),nt(PA[1])], nb=[nt(PB[0]),nt(PB[1])];
     if(na.some(v=>v==null)||nb.some(v=>v==null)){ res.push(null); continue; }
     // quién firma la mejor y la peor bola de cada pareja (desempate por bruto)
     const elige=(par,ns,peor)=>{
       const k = ns[0]===ns[1]
-        ? ((S.scores[h][par[0]]<=S.scores[h][par[1]])!==!!peor ? 0 : 1)
+        ? ((c.scores[h][par[0]]<=c.scores[h][par[1]])!==!!peor ? 0 : 1)
         : ((ns[0]<ns[1])!==!!peor ? 0 : 1);
       return par[k];
     };
@@ -853,8 +904,8 @@ function parejasCalc(){
     // la opción de los verdes es de la pareja que va por detrás al llegar al hoyo
     const opc = ac[0]<ac[1]?0:ac[1]<ac[0]?1:-1;
     if(opc>=0){
-      if(winMB===opc && S.scores[h][qMB[opc]]-S.par[h] < 0) ex[opc]++;
-      if(winPB===opc && S.scores[h][qPB[opc]]-S.par[h] < 0) ex[opc]++;
+      if(winMB===opc && c.scores[h][qMB[opc]]-c.par[h] < 0) ex[opc]++;
+      if(winPB===opc && c.scores[h][qPB[opc]]-c.par[h] < 0) ex[opc]++;
     }
     p[0]+=ex[0]; p[1]+=ex[1];
     ac=[ac[0]+p[0],ac[1]+p[1]];
@@ -919,6 +970,7 @@ function resumenPartida(){
   const A=act();
   const r={fecha:new Date().toISOString().slice(0,10), campo:S.name, par:parTotal(),
     modo:S.mode, net:S.net, hcpMode:S.hcpMode, vc:S.vc, sl:S.sl,
+    match:!!S.match, pct:pct(),
     parCampo:[...S.par], siCampo:[...S.si], scores:S.scores.map(x=>[...x]),
     jug:A.map(p=>{ const m=metricas(p.i); return {n:corto(p),i:p.i,hcp:p.hcp,hj:hjuego(p.i),
       g:m.g,hoyos:m.n,bru:m.bru,net:m.net,stb:m.stb,ida:m.ida,vta:m.vta,
@@ -1081,26 +1133,30 @@ function pintaLead(){
    jugadores lo compartan: entonces se anade la inicial del apellido, y si aun
    asi coinciden, el numero de jugador. Antes se cortaba por el primer espacio
    y dos Alvaros salian como "Alvaro+Alvaro". */
-function motes(){
-  const A=act();
-  const palabras=i=>corto({...S.players[i],i}).trim().split(/\s+/);
-  const out={};
-  A.forEach(p=>{ out[p.i]=palabras(p.i)[0]; });
+function motesDe(nombres){
+  const palabras=i=>String(nombres[i]||'').trim().split(/\s+/);
+  const out=nombres.map((_,i)=>palabras(i)[0]||('Jugador '+(i+1)));
   const repetidos=()=>{
     const c={};
-    A.forEach(p=>{ const k=clave(out[p.i]); c[k]=(c[k]||0)+1; });
-    return A.filter(p=>c[clave(out[p.i])]>1);
+    out.forEach(v=>{ const k=clave(v); c[k]=(c[k]||0)+1; });
+    return out.map((_,i)=>i).filter(i=>c[clave(out[i])]>1);
   };
   for(let n=1;n<4;n++){
     const ch=repetidos(); if(!ch.length) return out;
     let cambio=false;
-    ch.forEach(p=>{
-      const w=palabras(p.i);
-      if(n<w.length){ out[p.i]=w.slice(0,n).join(' ')+' '+w[n][0]+'.'; cambio=true; }
+    ch.forEach(i=>{
+      const w=palabras(i);
+      if(n<w.length){ out[i]=w.slice(0,n).join(' ')+' '+w[n][0]+'.'; cambio=true; }
     });
     if(!cambio) break;
   }
-  repetidos().forEach(p=>{ out[p.i]=out[p.i]+' ('+(p.i+1)+')'; });
+  repetidos().forEach(i=>{ out[i]=out[i]+' ('+(i+1)+')'; });
+  return out;
+}
+function motes(){
+  const A=act();
+  const todos=motesDe(A.map(p=>corto(p)));
+  const out={}; A.forEach((p,k)=>{ out[p.i]=todos[k]; });
   return out;
 }
 
@@ -1404,6 +1460,16 @@ function tarjetaHist(r){
   // el partido de parejas, si lo hubo
   let pj='';
   if(r.parejas && r.parejas.length===2){
+    // vueltas guardadas antes de que esto existiera: se rehacen una vez y se
+    // quedan guardadas, para no recalcularlas cada vez que se abren
+    if(!r.parejasHoyo || !r.parejasStats){
+      const re=reconstruyeParejas(r);
+      if(re){
+        if(!r.parejasHoyo) r.parejasHoyo=re.hoyo;
+        if(!r.parejasStats) r.parejasStats=re.stats;
+        dbSet('historico',HIST);
+      }
+    }
     const [PA,PB]=r.parejas;
     const emp=PA.pts===PB.pts;
     const gana=emp?'':(PA.pts>PB.pts?PA.n:PB.n);
@@ -1854,17 +1920,18 @@ function aplicaOrden(orden){
    la firma, y si los dos empatan se reparten a 1; el de la peor va a quien la
    firmó, y si empatan, a 0,5 cada uno. Así la suma de los dos jugadores es
    exactamente lo que suma la pareja. */
-function estadisticasParejas(){
-  if(S.mode!=='parejas' || act().length!==4) return null;
-  const P=[S.pairs[0],S.pairs[1]];
-  const {res}=parejasCalc();
+function estadisticasParejas(ctx){
+  const c=ctx||(S.mode==='parejas' && act().length===4 ? ctxPartida() : null);
+  if(!c) return null;
+  const P=[c.pairs[0],c.pairs[1]];
+  const {res}=parejasCalc(c);
   if(!res.some(Boolean)) return null;
   const par=[0,1].map(()=>({gan:0,emp:0,per:0,mb:0,pb:0,ex:0,todo:0,pts:0}));
   const jug={};
   P.forEach(pr=>pr.forEach(i=>{ jug[i]={i,hMB:0,hE:0,hPB:0,pMB:0,pEMB:0,pEPB:0,pPB:0,pEx:0,pts:0}; }));
   for(let h=0;h<18;h++){
     const r=res[h]; if(!r) continue;
-    const nts=P.map(pr=>pr.map(i=>netMatch(h,i)));
+    const nts=P.map(pr=>pr.map(i=>c.net(h,i)));
     // quién firma cada bola dentro de su pareja
     [0,1].forEach(k=>{
       const [a,b]=nts[k], pr=P[k];
@@ -1887,8 +1954,8 @@ function estadisticasParejas(){
     [0,1].forEach(k=>{
       if(!r.ex[k]) return;
       par[k].ex+=r.ex[k];
-      if(r.winMB===k && S.scores[h][r.qMB[k]]-S.par[h]<0) jug[r.qMB[k]].pEx++;
-      if(r.winPB===k && S.scores[h][r.qPB[k]]-S.par[h]<0) jug[r.qPB[k]].pEx++;
+      if(r.winMB===k && c.scores[h][r.qMB[k]]-c.par[h]<0) jug[r.qMB[k]].pEx++;
+      if(r.winPB===k && c.scores[h][r.qPB[k]]-c.par[h]<0) jug[r.qPB[k]].pEx++;
     });
     [0,1].forEach(k=>{
       if(r.p[k]>r.p[1-k]) par[k].gan++; else if(r.p[k]<r.p[1-k]) par[k].per++; else par[k].emp++;
@@ -1896,14 +1963,13 @@ function estadisticasParejas(){
     });
   }
   par.forEach(x=>{ x.pts=x.mb+x.pb+x.ex; });
-  const m=motes();
   const lista=[];
   P.forEach((pr,k)=>pr.forEach(i=>{
     const j=jug[i];
     j.pts=j.pMB+j.pEMB+j.pEPB+j.pPB+j.pEx;
-    lista.push({...j, n:m[i]||corto({...S.players[i],i}), pareja:k});
+    lista.push({...j, n:c.mote(i), pareja:k});
   }));
-  return {parejas:par.map((x,k)=>({...x, n:nombrePareja(k)})), jugadores:lista};
+  return {parejas:par.map((x,k)=>({...x, n:c.nombreP(k)})), jugadores:lista};
 }
 
 /* Quién tiene el hándicap de juego más bajo, para contarlo en Ajustes. */
