@@ -1470,9 +1470,9 @@ function pintaCuartillos(){
   box.innerHTML='<label>Jugadores de Cuartillos</label>'+
     `<input id="cuartBusca" placeholder="Buscar por nombre" value="${esc(buscaJug)}">`+
     '<div class="chips wrap2 listaj" id="cuartLista" style="margin-top:10px"></div>'+
-    '<p class="note" id="cuartPie">'+
-      (fechas.length?'H\u00e1ndicaps federados al '+fechas[fechas.length-1].split('-').reverse().join('-')+'. ':'')+
-      'Temporada '+(CUART.temporada||'')+', '+js.length+' jugadores. Toca uno para meterlo en la partida.</p>'+
+    '<p class="note" id="cuartPie">Escribe un nombre para buscar entre los '+js.length+
+      ' de la temporada '+(CUART.temporada||'')+', y t\u00f3calo para meterlo en la partida. '+
+      (fechas.length?'H\u00e1ndicaps federados al '+fechas[fechas.length-1].split('-').reverse().join('-')+'.':'')+'</p>'+
     '<button class="chip sm" id="cuartRef" style="width:100%">Actualizar desde Cuartillos</button>';
   const inp=document.getElementById('cuartBusca');
   inp.oninput=()=>{ buscaJug=inp.value; pintaListaCuart(); };
@@ -1482,7 +1482,10 @@ function pintaCuartillos(){
 function pintaListaCuart(){
   const cont=document.getElementById('cuartLista'); if(!cont) return;
   const k=clave(buscaJug);
-  const js=(CUART.jugadores||[]).filter(j=>!k||clave(j.n).indexOf(k)>=0);
+  // plegada mientras no se busca: 56 fichas empujaban el resto de la creacion
+  cont.classList.toggle('hidden', !k);
+  if(!k){ cont.innerHTML=''; return; }
+  const js=(CUART.jugadores||[]).filter(j=>clave(j.n).indexOf(k)>=0);
   cont.innerHTML = js.length
     ? js.map((j,i)=>`<button class="chip sm" data-cj="${i}">${esc(j.n)} <em>${j.h==null?'\u2014':j.h}</em></button>`).join('')
     : '<p class="note" style="margin:0">Ninguno se llama as\u00ed.</p>';
