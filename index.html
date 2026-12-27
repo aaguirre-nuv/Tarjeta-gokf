@@ -565,7 +565,7 @@ const MODES = {
 };
 function modLabel(){
   if(S.mode==='medal') return S.net?'Medal neto':'Medal scratch';
-  return MODES[S.mode].n+(S.net?'':' · bruto');
+  return MODES[S.mode].n+(esMatch()?' · matchplay':'')+(S.net?'':' · bruto');
 }
 function modsOk(){ const n=act().length; return Object.entries(MODES).filter(([k,m])=>n>=m.min && n<=(m.max||4)); }
 
@@ -573,7 +573,7 @@ let S = null;
 function fresh(){
   return {
     name:'Golf Santander · Amarillas',
-    mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]],
+    mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]], match:false,
     iniciada:false,
     campo:'b:6', hcpMode:'exacto', vc:71.1, sl:138,
     players:[
@@ -644,12 +644,23 @@ function campoPorId(id){ return campos().find(c=>c.id===id)||null; }
 function campoActual(){ return (S.campo==='x'||S.campo==null)?null:campoPorId(S.campo); }
 const parTotal = ()=>S.par.reduce((a,b)=>a+b,0);
 // hándicap de juego: exacto x slope/113 + (valor de campo - par)
-function hjuego(pi){
+function hjuegoBase(pi){
   const h=+(S.players[pi]?.hcp)||0;
   if(S.hcpMode!=='exacto') return Math.round(h);
   const vc=+S.vc, sl=+S.sl;
   if(!vc||!sl) return Math.round(h);
   return Math.round(h*sl/113 + (vc - parTotal()));
+}
+/* En parejas a matchplay los golpes se cuentan desde el hándicap más bajo de
+   la partida: quien menos tiene juega scratch y los demás reciben solo la
+   diferencia. A stroke cada uno recibe el suyo entero. */
+const esMatch = ()=> S.mode==='parejas' && !!S.match;
+function hjuegoMin(){
+  const A=act(); if(!A.length) return 0;
+  return Math.min(...A.map(p=>hjuegoBase(p.i)));
+}
+function hjuego(pi){
+  return hjuegoBase(pi) - (esMatch() ? hjuegoMin() : 0);
 }
 function recibidos(hcp,si){
   if(!S.net) return 0;
@@ -1293,12 +1304,22 @@ function pintaAjustes(){
     const combos=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
     const m=motes(), nm=i=>m[i]||corto({...S.players[i],i});
     const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-    pb.innerHTML='<label>Parejas</label><div class="chips wrap">'+combos.map((c,k)=>
+    pb.innerHTML='<label>Cómo se juega</label><div class="chips">'+
+      [[false,'Stroke'],[true,'Matchplay']].map(([v,t])=>
+        `<button class="chip ${!!S.match===v?'on':''}" data-mp="${v?1:0}">${t}</button>`).join('')+
+      '</div><p class="note">'+(S.match
+        ? 'Matchplay: los golpes se cuentan desde el hándicap más bajo. '+
+          nombreMasBajo()+' juega scratch y los demás reciben la diferencia.'
+        : 'Stroke: cada uno recibe su hándicap de juego entero.')+'</p>'+
+      '<label style="margin-top:12px">Parejas</label><div class="chips wrap">'+combos.map((c,k)=>
       `<button class="chip ${igual(c,S.pairs)?'on':''}" data-pr="${k}">${esc(nm(c[0][0])+'+'+nm(c[0][1]))} vs ${esc(nm(c[1][0])+'+'+nm(c[1][1]))}</button>`
     ).join('')+'</div>'+
     '<p class="note">Mejor bola de cada pareja: 2 puntos. Peor bola: 1. Los empates no puntúan. '+
     'La pareja que va por detrás juega los <b>verdes</b>: si gana una bola y además es birdie en bruto, suma 1 punto extra por bola.</p>';
     pb.classList.remove('hidden');
+    pb.querySelectorAll('[data-mp]').forEach(el=>el.onclick=()=>{
+      S.match = el.dataset.mp==='1'; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    });
     pb.querySelectorAll('[data-pr]').forEach(el=>el.onclick=()=>{
       S.pairs=combos[+el.dataset.pr]; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
     });
@@ -1473,6 +1494,15 @@ function aplicaOrden(orden){
 
 /* Las parejas solo valen si reparten a los cuatro; y se dejan con el jugador 1
    en la primera, que es como las ofrece Ajustes. */
+/* Quién tiene el hándicap de juego más bajo, para contarlo en Ajustes. */
+function nombreMasBajo(){
+  const A=act(); if(!A.length) return 'El de menos hándicap';
+  const m=motes();
+  const min=Math.min(...A.map(p=>hjuegoBase(p.i)));
+  const q=A.filter(p=>hjuegoBase(p.i)===min).map(p=>m[p.i]||corto(p));
+  return q.length>1 ? q.join(' y ') : q[0];
+}
+
 function normalizaParejas(){
   const p=S.pairs||[];
   const todos=[].concat(p[0]||[],p[1]||[]).slice().sort((a,b)=>a-b).join();
@@ -1633,7 +1663,7 @@ function aCustom(){
 }
 function nuevaPartida(){
   const keep={players:S.players,mode:S.mode,net:S.net,par:S.par,si:S.si,name:S.name,
-    campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs};
+    campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs,match:S.match};
   S=Object.assign(fresh(),keep); S.iniciada=false; save(); pintaTodo();
 }
 function esc(s){return String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
