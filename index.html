@@ -277,11 +277,15 @@ label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
 .primary{width:100%;padding:14px;border-radius:12px;background:var(--yellow);color:#14261C;
   font-family:var(--disp);font-weight:700;font-size:18px;letter-spacing:.02em}
 .danger{width:100%;padding:13px;border-radius:12px;background:transparent;border:1px solid var(--flag);color:#F2938A;font-weight:600}
-.grid18{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.hcell{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px}
-.hcell .hn{font-family:var(--disp);font-weight:700;font-size:15px;color:var(--yellow)}
-.hcell input{padding:6px 4px;text-align:center;font-size:14px;border-radius:7px}
-.hcell .lb{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:4px 0 2px}
+.t18{width:100%;border-collapse:collapse;margin-top:6px}
+.t18 th{font-family:var(--disp);font-weight:600;font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);text-align:center;padding:0 0 6px}
+.t18 th:first-child{text-align:left;padding-left:4px}
+.t18 td{padding:3px 4px}
+.t18 td:first-child{width:66px;padding-left:4px;font-family:var(--disp);font-weight:700;
+  font-size:15px;color:var(--yellow)}
+.t18 input{padding:8px 4px;text-align:center;font-size:15px;border-radius:8px}
+.t18 tbody tr:nth-child(even){background:rgba(255,255,255,.025)}
 
 /* barra inferior */
 nav{
@@ -372,6 +376,29 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
 
   <!-- ===== VISTA AJUSTES ===== -->
   <section id="view-ajustes" class="hidden">
+    <div class="card hidden" id="nuevaAviso"></div>
+
+    <div class="sect-title">Campo</div>
+    <div class="card">
+      <div class="field">
+        <label for="cSel">Campo de juego</label>
+        <select id="cSel"></select>
+      </div>
+      <div class="two">
+        <div><label for="cVc">Valor de campo</label><input id="cVc" type="number" step="0.1" inputmode="decimal"></div>
+        <div><label for="cSl">Slope</label><input id="cSl" type="number" inputmode="numeric"></div>
+      </div>
+      <div class="field hidden" id="newBox" style="margin-top:12px">
+        <label for="cNom">Guardar como campo nuevo</label>
+        <div class="two"><input id="cNom" placeholder="Nombre del campo"><button class="chip" id="cSave" style="flex:0 0 100px">Guardar</button></div>
+        <button class="chip hidden" id="cUpd" style="width:100%;margin-top:8px"></button>
+      </div>
+      <p class="note" id="cInfo"></p>
+      <div id="misCampos"></div>
+      <button class="chip sm" id="verHoyos" style="width:100%;margin-top:4px"></button>
+      <div class="hidden" id="courseGrid"></div>
+    </div>
+
     <div class="sect-title">Jugadores</div>
     <div class="card" id="slots"></div>
     <div class="card hidden" id="cuartBox"></div>
@@ -396,34 +423,10 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
       </div>
     </div>
 
-    <div class="sect-title">Campo</div>
-    <div class="card">
-      <div class="field">
-        <label for="cSel">Campo de juego</label>
-        <select id="cSel"></select>
-      </div>
-      <div class="two">
-        <div><label for="cVc">Valor de campo</label><input id="cVc" type="number" step="0.1" inputmode="decimal"></div>
-        <div><label for="cSl">Slope</label><input id="cSl" type="number" inputmode="numeric"></div>
-      </div>
-      <div class="field hidden" id="newBox" style="margin-top:12px">
-        <label for="cNom">Guardar como campo nuevo</label>
-        <div class="two"><input id="cNom" placeholder="Nombre del campo"><button class="chip" id="cSave" style="flex:0 0 100px">Guardar</button></div>
-        <button class="chip hidden" id="cUpd" style="width:100%;margin-top:8px"></button>
-      </div>
-      <p class="note" id="cInfo"></p>
-      <div id="misCampos"></div>
-      <div class="grid18" id="courseGrid"></div>
-    </div>
-
     <div class="sect-title hidden" id="instalaTit">La app en el móvil</div>
     <div class="card hidden" id="instalaBox"></div>
 
-    <div class="card">
-      <button class="primary" id="saveBtn">Guardar partida y empezar otra</button>
-      <p class="note">Se archiva en Stats con los golpes hoyo a hoyo, y se conservan campo, jugadores y modalidad para la siguiente.</p>
-      <button class="danger" id="resetBtn" style="margin-top:12px">Descartar sin guardar</button>
-    </div>
+    <div class="card" id="accionesBox"></div>
   </section>
 </main>
 
@@ -556,6 +559,7 @@ function fresh(){
   return {
     name:'Golf Santander · Amarillas',
     mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]],
+    iniciada:false,
     campo:'b:6', hcpMode:'exacto', vc:71.1, sl:138,
     players:[
       {name:'Jugador 1', hcp:18, on:true},
@@ -590,6 +594,8 @@ function load(){
         if(!p.pairs) p.pairs=[[0,1],[2,3]];
         if(p.open===undefined) p.open=null;
         if(!p.hcpMode){ p.hcpMode='juego'; p.campo='x'; p.vc=p.vc||0; p.sl=p.sl||0; }
+        // las partidas de antes no tenian este indicador: si hay golpes, iba en marcha
+        if(p.iniciada===undefined) p.iniciada = (p.scores||[]).some(f=>f.some(v=>v!=null));
         // antes el campo era la posicion en la lista; ahora es un id
         if(typeof p.campo==='number'){
           const previo=CAMPOS.concat(EXTRA);
@@ -1311,7 +1317,7 @@ function pintaAjustes(){
             <div class="nn"><input data-cnm="${k}" value="${esc(c.n)}"></div>
             <button class="x" data-cx="${k}" aria-label="Borrar ${esc(c.n)}">✕</button>
           </div>`).join('')+
-          '<p class="note">Para corregir los pares o los hándicaps de hoyo: elige el campo arriba, edítalos y pulsa «Actualizar».</p>'
+          '<p class="note">Para corregir sus pares o hándicaps de hoyo: elige el campo arriba, pulsa «Corregir la tarjeta del campo», cámbialos y pulsa «Actualizar».</p>'
         : '<p class="note" style="margin-top:0">'+EXTRA.map(c=>esc(c.n)).join(' · ')+'</p>')+
       '</div>'
     : '';
@@ -1343,22 +1349,49 @@ function pintaAjustes(){
     'Si editas un par o un hándicap, el campo pasa a personalizado: puedes actualizar el tuyo o guardarlo con otro nombre.';
   document.getElementById('courseName').textContent=S.name;
 
-  document.getElementById('courseGrid').innerHTML=S.par.map((p,i)=>`
-    <div class="hcell"><div class="hn">Hoyo ${i+1}</div>
-      <div class="lb">Par</div><input data-par="${i}" type="number" inputmode="numeric" value="${p}">
-      <div class="lb">Hcp</div><input data-si="${i}" type="number" inputmode="numeric" value="${S.si[i]}">
-    </div>`).join('');
+  /* Los campos ya vienen con su tarjeta oficial, asi que los 18 hoyos solo
+     hay que teclearlos en un campo personalizado. Para corregir uno conocido
+     esta el boton, que lo pasa a personalizado y abre la tabla. */
+  const editable = S.campo==='x';
+  const vh=document.getElementById('verHoyos');
+  vh.classList.toggle('hidden', editable);
+  vh.textContent='Corregir la tarjeta del campo';
+  vh.onclick=()=>{ aCustom(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta(); };
+  const cg=document.getElementById('courseGrid');
+  cg.classList.toggle('hidden', !editable);
+  cg.innerHTML = !editable ? '' :
+    '<table class="t18"><thead><tr><th>Hoyo</th><th>Par</th><th>Hcp</th></tr></thead><tbody>'+
+    S.par.map((pr,i)=>`<tr><td>${i+1}</td>`+
+      `<td><input data-par="${i}" type="number" inputmode="numeric" value="${pr}"></td>`+
+      `<td><input data-si="${i}" type="number" inputmode="numeric" value="${S.si[i]}"></td></tr>`
+    ).join('')+'</tbody></table>';
   document.querySelectorAll('[data-par]').forEach(el=>el.onchange=()=>{S.par[+el.dataset.par]=+el.value||4;aCustom();save();pintaAjustes();pintaHoyo();pintaTarjeta();});
   document.querySelectorAll('[data-si]').forEach(el=>el.onchange=()=>{S.si[+el.dataset.si]=+el.value||1;aCustom();save();pintaAjustes();pintaHoyo();pintaTarjeta();});
 
-  document.getElementById('saveBtn').onclick=()=>{
-    if(!guardaPartida()) return;
-    nuevaPartida(); irA('stats');
-  };
-  document.getElementById('resetBtn').onclick=()=>{
-    if(!confirm('Se borran los golpes de los 18 hoyos sin guardarlos. ¿Seguimos?')) return;
-    nuevaPartida(); irA('hoyo');
-  };
+  const na=document.getElementById('nuevaAviso');
+  na.classList.toggle('hidden', !!S.iniciada);
+  if(!S.iniciada) na.innerHTML='<label style="margin:0">Nueva partida</label>'+
+    '<p class="note" style="margin-top:6px">Elige el campo, quién juega y la modalidad. '+
+    'Al empezar se abre la tarjeta, y desde ahí podrás cambiar lo que quieras sin perder los golpes.</p>';
+
+  const ab=document.getElementById('accionesBox');
+  if(!S.iniciada){
+    ab.innerHTML='<button class="primary" id="empezarBtn">Empezar partida</button>';
+    document.getElementById('empezarBtn').onclick=empiezaPartida;
+  }else{
+    ab.innerHTML='<button class="primary" id="saveBtn">Guardar partida y empezar otra</button>'+
+      '<p class="note">Se archiva en Resultados con los golpes hoyo a hoyo, y se conservan campo, '+
+      'jugadores y modalidad para la siguiente.</p>'+
+      '<button class="danger" id="resetBtn" style="margin-top:12px">Descartar sin guardar</button>';
+    document.getElementById('saveBtn').onclick=()=>{
+      if(!guardaPartida()) return;
+      nuevaPartida(); irA('stats');
+    };
+    document.getElementById('resetBtn').onclick=()=>{
+      if(!confirm('Se borran los golpes de los 18 hoyos sin guardarlos. ¿Seguimos?')) return;
+      nuevaPartida(); irA('ajustes');
+    };
+  }
 
   pintaCuartillos();
   pintaInstala();
@@ -1502,6 +1535,15 @@ function refrescaCuartillos(btn){
   });
 }
 
+/* De la pantalla de creacion al modo de juego. */
+function empiezaPartida(){
+  const sin=act().filter(p=>esHueco(p.name));
+  if(sin.length){ alert('Pon el nombre de los '+act().length+' jugadores antes de empezar.'); return; }
+  if(!sorted18(S.si)){ alert('Los h\u00e1ndicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }
+  S.iniciada=true; S.hole=0;
+  syncRoster(); save(); pintaTodo(); irA('tarjeta');
+}
+
 function sorted18(a){
   const t=[...a].map(Number).sort((x,y)=>x-y);
   return t.length===18 && t.every((v,i)=>v===i+1);
@@ -1517,18 +1559,30 @@ function aCustom(){
 function nuevaPartida(){
   const keep={players:S.players,mode:S.mode,net:S.net,par:S.par,si:S.si,name:S.name,
     campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs};
-  S=Object.assign(fresh(),keep); save(); pintaTodo();
+  S=Object.assign(fresh(),keep); S.iniciada=false; save(); pintaTodo();
 }
 function esc(s){return String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
 function pintaTodo(){pintaHoyo();pintaTarjeta();pintaAjustes();pintaStats();}
 function irA(v){
+  if(!S.iniciada && (v==='tarjeta'||v==='hoyo')) v='ajustes';   // todavia no hay partida
   ['hoyo','tarjeta','stats','ajustes'].forEach(x=>document.getElementById('view-'+x).classList.toggle('hidden',x!==v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   document.querySelectorAll('.salto').forEach(b=>b.classList.toggle('on',b.dataset.ir===v));
-  document.getElementById('holebar').classList.toggle('hidden',v==='ajustes'||v==='stats');
+  document.getElementById('holebar').classList.toggle('hidden',v==='ajustes'||v==='stats'||!S.iniciada);
+  bloqueaJuego();
   if(v==='stats') pintaStats();
   if(v==='ajustes') pintaAjustes();
   window.scrollTo(0,0);
+}
+
+/* Mientras no hay partida, Tarjeta y Hoyo no llevan a ninguna parte: se
+   apagan en vez de desaparecer, para que se vea que vienen despues. */
+function bloqueaJuego(){
+  document.querySelectorAll('nav button, .salto').forEach(b=>{
+    const v=b.dataset.v||b.dataset.ir;
+    const no = !S.iniciada && (v==='tarjeta'||v==='hoyo');
+    b.disabled=no; b.style.opacity = no ? '.3' : '';
+  });
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>irA(b.dataset.v));
 document.querySelectorAll('.salto').forEach(b=>b.onclick=()=>irA(b.dataset.ir));
@@ -1603,6 +1657,7 @@ cargaAlmacen();
   }
   delete S.extra;
   pintaTodo();
+  irA(S.iniciada?'hoyo':'ajustes');
   cargaCuartillos();
 })();
 </script>
