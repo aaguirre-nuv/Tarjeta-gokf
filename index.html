@@ -5,10 +5,26 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tarjeta">
 <meta name="theme-color" content="#0D211B">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icono-192.png" type="image/png">
 <style>
+/* tipografias servidas desde el propio repo: la app no necesita red para verse bien */
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/barlow-500-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/barlow-500-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fuentes/barlow-600-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fuentes/barlow-600-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/barlow-700-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/barlow-700-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url(fuentes/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url(fuentes/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 :root{
   --bg:#0D211B;
   --surface:#16332A;
@@ -277,6 +293,12 @@ nav button{
 }
 nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
 .hidden{display:none !important}
+.nuevaV{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);z-index:9;
+  background:var(--surface2);border:1px solid var(--yellow);border-radius:999px;
+  padding:8px 10px 8px 16px;font-size:13px;display:flex;align-items:center;gap:10px;
+  box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.nuevaV button{background:var(--yellow);color:#14261C;border:0;border-radius:999px;
+  padding:6px 14px;font-weight:600;font-size:13px;width:auto}
 .saveflag{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:var(--surface2);
   border:1px solid var(--line);border-radius:20px;padding:7px 16px;font-size:13px;color:var(--muted);
   opacity:0;transition:.3s;pointer-events:none;z-index:40}
@@ -371,6 +393,9 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
       <div id="misCampos"></div>
       <div class="grid18" id="courseGrid"></div>
     </div>
+
+    <div class="sect-title hidden" id="instalaTit">La app en el móvil</div>
+    <div class="card hidden" id="instalaBox"></div>
 
     <div class="card">
       <button class="primary" id="saveBtn">Guardar partida y empezar otra</button>
@@ -1274,6 +1299,8 @@ function pintaAjustes(){
     if(!confirm('Se borran los golpes de los 18 hoyos sin guardarlos. ¿Seguimos?')) return;
     nuevaPartida(); irA('hoyo');
   };
+
+  pintaInstala();
 }
 
 function sorted18(a){
@@ -1305,6 +1332,60 @@ function irA(v){
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>irA(b.dataset.v));
 document.getElementById('prevH').onclick=()=>{if(S.hole>0){S.hole--;save();pintaHoyo();pintaTarjeta();}};
 document.getElementById('nextH').onclick=()=>{if(S.hole<17){S.hole++;save();pintaHoyo();pintaTarjeta();}};
+
+/* ---------- instalable y sin cobertura ---------- */
+let promptInstalar=null;
+addEventListener('beforeinstallprompt',ev=>{ ev.preventDefault(); promptInstalar=ev; pintaInstala(); });
+addEventListener('appinstalled',()=>{ promptInstalar=null; pintaInstala(); });
+
+const yaInstalada = ()=> matchMedia('(display-mode: standalone)').matches || navigator.standalone===true;
+const esIOS = ()=> /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+
+function pintaInstala(){
+  const t=document.getElementById('instalaTit'), b=document.getElementById('instalaBox');
+  if(!t||!b) return;
+  if(yaInstalada()){
+    b.innerHTML='<p class="note" style="margin:0">Instalada. Funciona sin cobertura: la app, tus jugadores y tus campos están guardados en el móvil.</p>';
+  } else if(promptInstalar){
+    b.innerHTML='<button class="primary" id="btnInstala">Instalar en el móvil</button>'+
+      '<p class="note">Se añade a la pantalla de inicio y abre a pantalla completa. Después funciona sin cobertura.</p>';
+  } else if(esIOS()){
+    b.innerHTML='<p class="note" style="margin:0">Para tenerla como app: toca <b>Compartir</b> en la barra de Safari y luego <b>Añadir a pantalla de inicio</b>. Después funciona sin cobertura.</p>';
+  } else {
+    b.innerHTML='<p class="note" style="margin:0">Desde el menú del navegador: <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. Después funciona sin cobertura.</p>';
+  }
+  t.classList.remove('hidden'); b.classList.remove('hidden');
+  const bt=document.getElementById('btnInstala');
+  if(bt) bt.onclick=async()=>{
+    const pr=promptInstalar; if(!pr) return;
+    promptInstalar=null; pr.prompt();
+    try{ await pr.userChoice; }catch(e){}
+    pintaInstala();
+  };
+}
+
+/* El aviso de version nueva NO recarga solo: puedes estar a medio hoyo. */
+function avisaVersion(){
+  if(document.getElementById('nuevaV')) return;
+  const d=document.createElement('div');
+  d.id='nuevaV'; d.className='nuevaV';
+  d.innerHTML='Versión nueva lista <button>Actualizar</button>';
+  d.querySelector('button').onclick=()=>location.reload();
+  document.body.appendChild(d);
+}
+if('serviceWorker' in navigator && location.protocol!=='file:'){
+  addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      reg.addEventListener('updatefound',()=>{
+        const nuevo=reg.installing; if(!nuevo) return;
+        nuevo.addEventListener('statechange',()=>{
+          if(nuevo.state==='installed' && navigator.serviceWorker.controller) avisaVersion();
+        });
+      });
+    }).catch(()=>{});
+  });
+}
 
 cargaAlmacen();
 (()=>{
