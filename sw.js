@@ -1,13 +1,14 @@
 /* Guarda la app entera en el móvil para que funcione sin cobertura.
    Al cambiar cualquier fichero de la lista hay que subir VERSION: es lo que
    hace que el navegador se baje la copia nueva. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'tarjeta-' + VERSION;
 
 const FICHEROS = [
   './',
   './index.html',
   './manifest.json',
+  './datos/cuartillos.json',
   './icono-192.png',
   './icono-512.png',
   './icono-maskable.png',
@@ -43,6 +44,9 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   if (new URL(req.url).origin !== location.origin) return;   // lo de fuera, al navegador
+  // Fuera del ambito de la app (p.ej. los datos del microsite de Cuartillos)
+  // no tocamos nada: si no, "Actualizar" devolveria siempre la copia guardada.
+  if (!req.url.startsWith(self.registration.scope)) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     const copia = await c.match(req, { ignoreSearch: true });

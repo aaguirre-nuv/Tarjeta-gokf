@@ -269,6 +269,8 @@ label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
 .chip.sm{flex:0 0 auto;padding:8px 12px;font-size:14px}
 .chip.sm em{font-style:normal;color:var(--muted);font-size:12px}
 .chip.sm:active{background:var(--line)}
+.listaj{max-height:190px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px;
+  align-content:flex-start}
 .bbbrow{margin-bottom:14px}
 .bbbrow .lab{font-family:var(--disp);font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:12px;color:var(--muted);margin-bottom:6px}
 .primary{width:100%;padding:14px;border-radius:12px;background:var(--yellow);color:#14261C;
@@ -371,6 +373,7 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
   <section id="view-ajustes" class="hidden">
     <div class="sect-title">Jugadores</div>
     <div class="card" id="slots"></div>
+    <div class="card hidden" id="cuartBox"></div>
 
     <div class="sect-title">Modalidad</div>
     <div class="card">
@@ -442,6 +445,24 @@ function dbSet(k,v){ try{ localStorage.setItem('golf:'+k,JSON.stringify(v)); }ca
 let ROSTER=[], HIST=[], EXTRA=[];
 function cargaAlmacen(){
   ROSTER=dbGet('jugadores',[]); HIST=dbGet('historico',[]); EXTRA=dbGet('campos',[]);
+  // los campos que guardaste antes no tenian id: se lo damos una vez y se queda
+  let ch=false;
+  EXTRA.forEach((c,i)=>{ if(!c.id){ c.id='g:'+(Date.now()+i); ch=true; } });
+  if(ch) dbSet('campos',EXTRA);
+  const guardado=dbGet('cuartillos',null);
+  if(guardado && guardado.campos) CUART=guardado;
+  invalidaCampos();
+}
+
+/* La instantanea viaja en el repo, asi que hay datos desde el primer arranque
+   y sin cobertura. Si en Ajustes se pide actualizar, la copia fresca se guarda
+   en el movil y manda sobre la del repo. */
+function cargaCuartillos(){
+  fetch('datos/cuartillos.json').then(r=>r.ok?r.json():null).then(d=>{
+    if(!d || !d.campos) return;
+    if(CUART.generado && d.generado<=CUART.generado) return;
+    CUART=d; invalidaCampos(); pintaTodo();
+  }).catch(()=>{});
 }
 /* clave de comparacion: sin mayusculas, sin acentos y sin espacios de mas,
    para que "Alvaro", "Álvaro" y "alvaro " sean el mismo jugador */
@@ -534,7 +555,7 @@ function fresh(){
   return {
     name:'Golf Santander · Amarillas',
     mode:'nueve', net:true, hole:0, open:null, pairs:[[0,1],[2,3]],
-    campo:6, hcpMode:'exacto', vc:71.1, sl:138,
+    campo:'b:6', hcpMode:'exacto', vc:71.1, sl:138,
     players:[
       {name:'Jugador 1', hcp:18, on:true},
       {name:'Jugador 2', hcp:18, on:true},
@@ -568,6 +589,13 @@ function load(){
         if(!p.pairs) p.pairs=[[0,1],[2,3]];
         if(p.open===undefined) p.open=null;
         if(!p.hcpMode){ p.hcpMode='juego'; p.campo='x'; p.vc=p.vc||0; p.sl=p.sl||0; }
+        // antes el campo era la posicion en la lista; ahora es un id
+        if(typeof p.campo==='number'){
+          const previo=CAMPOS.concat(EXTRA);
+          p.campo = !previo[p.campo] ? 'x'
+            : p.campo<CAMPOS.length ? 'b:'+p.campo
+            : (previo[p.campo].id || 'x');
+        }
         return p;
       }
     }
@@ -577,8 +605,21 @@ function load(){
 
 /* ---------- lógica ---------- */
 const act = ()=>S.players.map((p,i)=>({...p,i})).filter(p=>p.on);
-const campos = ()=>CAMPOS.concat(EXTRA);
-function campoActual(){ return (S.campo==='x'||S.campo==null)?null:campos()[S.campo]; }
+/* Tres origenes de campos, cada uno con un id estable: los de serie (b:),
+   los que guardas tu (g:) y los de Cuartillos (c:). Antes se guardaba la
+   POSICION en la lista, asi que anadir o borrar uno desplazaba a los demas. */
+let CUART={generado:null,temporada:null,campos:[],jugadores:[]};
+let _campos=null;
+function invalidaCampos(){ _campos=null; }
+function campos(){
+  if(_campos) return _campos;
+  _campos = CAMPOS.map((c,i)=>({...c,id:'b:'+i,fuente:'mios'}))
+    .concat(EXTRA.map(c=>({...c,fuente:'guardados'})))
+    .concat(CUART.campos.map(c=>({...c,id:'c:'+c.n,fuente:'cuartillos'})));
+  return _campos;
+}
+function campoPorId(id){ return campos().find(c=>c.id===id)||null; }
+function campoActual(){ return (S.campo==='x'||S.campo==null)?null:campoPorId(S.campo); }
 const parTotal = ()=>S.par.reduce((a,b)=>a+b,0);
 // hándicap de juego: exacto x slope/113 + (valor de campo - par)
 function hjuego(pi){
@@ -1147,11 +1188,7 @@ function pintaAjustes(){
 
   sl.querySelectorAll('[data-ros]').forEach(el=>el.onclick=()=>{
     const r=libres[+el.dataset.ros];
-    let k=S.players.findIndex((p,i)=>i<n && esHueco(p.name));
-    if(k<0 && n<4){ k=n; S.players[k].on=true; }        // abre un hueco en vez de pisar al ultimo
-    if(k<0){ alert('No queda hueco. Borra un nombre antes de meter a '+r.n+'.'); return; }
-    S.players[k]={...S.players[k],name:r.n,hcp:r.h,on:true};
-    syncRoster(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    meteJugador(r.n, r.h);
   });
   sl.querySelectorAll('[data-cn]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.cn;
@@ -1211,12 +1248,16 @@ function pintaAjustes(){
 
   // ---- selector de campo ----
   const sel=document.getElementById('cSel');
-  sel.innerHTML=campos().map((c,i)=>`<option value="${i}" ${String(S.campo)===String(i)?'selected':''}>${esc(c.n)}</option>`).join('')+
-    `<option value="x" ${S.campo==='x'?'selected':''}>Personalizado…</option>`;
+  const GRUPOS=[['Mis campos','mios'],['Guardados','guardados'],['Cuartillos','cuartillos']];
+  sel.innerHTML=GRUPOS.map(([t,f])=>{
+    const ls=campos().filter(c=>c.fuente===f);
+    return ls.length?`<optgroup label="${esc(t)}">`+ls.map(c=>
+      `<option value="${esc(c.id)}" ${S.campo===c.id?'selected':''}>${esc(c.n)}</option>`).join('')+'</optgroup>':'';
+  }).join('')+`<option value="x" ${S.campo==='x'?'selected':''}>Personalizado…</option>`;
   sel.onchange=()=>{
     const v=sel.value; S.base=null;
     if(v==='x'){ S.campo='x'; }
-    else { const c=campos()[+v]; S.campo=+v; S.par=[...c.par]; S.si=[...c.si]; S.vc=c.vc; S.sl=c.sl; S.name=c.n; }
+    else { const c=campoPorId(v); if(c){ S.campo=v; S.par=[...c.par]; S.si=[...c.si]; S.vc=c.vc; S.sl=c.sl; S.name=c.n; } }
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   };
   const vci=document.getElementById('cVc'), sli=document.getElementById('cSl');
@@ -1237,7 +1278,8 @@ function pintaAjustes(){
         if(!sorted18(S.si)){ alert('Los hándicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }
         EXTRA[jb]={...EXTRA[jb],vc:+S.vc||0,sl:+S.sl||0,par:[...S.par],si:[...S.si]};
         dbSet('campos',EXTRA);
-        S.campo=CAMPOS.length+jb; S.name=EXTRA[jb].n; S.base=null; nom.value='';
+        invalidaCampos();
+        S.campo=EXTRA[jb].id; S.name=EXTRA[jb].n; S.base=null; nom.value='';
         save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
       };
     }
@@ -1247,10 +1289,11 @@ function pintaAjustes(){
       if(!sorted18(S.si)){ alert('Los hándicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }
       const j=EXTRA.findIndex(c=>clave(c.n)===clave(n));
       if(j>=0 && !confirm('Ya tienes un campo llamado «'+EXTRA[j].n+'». ¿Lo sustituimos?')) return;
-      const campo={n,vc:+S.vc||0,sl:+S.sl||0,par:[...S.par],si:[...S.si]};
+      const campo={id:(j>=0?EXTRA[j].id:'g:'+Date.now()),n,vc:+S.vc||0,sl:+S.sl||0,
+                   par:[...S.par],si:[...S.si]};
       if(j>=0) EXTRA[j]=campo; else EXTRA=EXTRA.concat([campo]);
-      dbSet('campos',EXTRA);
-      S.campo=CAMPOS.length+(j>=0?j:EXTRA.length-1); S.name=n; S.base=null; nom.value='';
+      dbSet('campos',EXTRA); invalidaCampos();
+      S.campo=campo.id; S.name=n; S.base=null; nom.value='';
       save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
     };
   }
@@ -1278,21 +1321,17 @@ function pintaAjustes(){
       alert('Ya tienes otro campo con ese nombre.'); el.value=EXTRA[k].n; return;
     }
     const era=EXTRA[k].n;
-    EXTRA[k]={...EXTRA[k],n:nn}; dbSet('campos',EXTRA);
+    EXTRA[k]={...EXTRA[k],n:nn}; dbSet('campos',EXTRA); invalidaCampos();
     if(S.name===era) S.name=nn;
     if(S.base && clave(S.base)===clave(era)) S.base=nn;
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   });
   mc.querySelectorAll('[data-cx]').forEach(el=>el.onclick=()=>{
-    const k=+el.dataset.cx, g=CAMPOS.length+k;
-    if(!confirm('¿Borrar el campo «'+EXTRA[k].n+'»? Las partidas ya guardadas no cambian.')) return;
-    if(S.base && clave(S.base)===clave(EXTRA[k].n)) S.base=null;
-    EXTRA.splice(k,1); dbSet('campos',EXTRA);
-    // el campo de la partida se guarda como posicion en la lista: hay que recolocarlo
-    if(S.campo!=='x'){
-      if(+S.campo===g) S.campo='x';              // era este: la partida sigue con sus pares
-      else if(+S.campo>g) S.campo=+S.campo-1;
-    }
+    const k=+el.dataset.cx, fuera=EXTRA[k];
+    if(!confirm('¿Borrar el campo «'+fuera.n+'»? Las partidas ya guardadas no cambian.')) return;
+    if(S.base && clave(S.base)===clave(fuera.n)) S.base=null;
+    EXTRA.splice(k,1); dbSet('campos',EXTRA); invalidaCampos();
+    if(S.campo===fuera.id) S.campo='x';   // era este: la partida sigue con sus pares
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   });
   const inf=document.getElementById('cInfo');
@@ -1318,7 +1357,94 @@ function pintaAjustes(){
     nuevaPartida(); irA('hoyo');
   };
 
+  pintaCuartillos();
   pintaInstala();
+}
+
+/* Mete a alguien en la partida. Abre un hueco si hace falta, en vez de pisar
+   al ultimo jugador en silencio. */
+function meteJugador(nombre,hcp){
+  const n=act().length;
+  let k=S.players.findIndex((p,i)=>i<n && esHueco(p.name));
+  if(k<0 && n<4){ k=n; S.players[k].on=true; }
+  if(k<0){ alert('No queda hueco. Borra un nombre antes de meter a '+nombre+'.'); return; }
+  S.players[k]={...S.players[k],name:nombre,hcp:(hcp==null?18:hcp),on:true};
+  syncRoster(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+}
+
+let buscaJug='';
+function pintaCuartillos(){
+  const box=document.getElementById('cuartBox'); if(!box) return;
+  const js=CUART.jugadores||[];
+  if(!js.length){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  box.classList.remove('hidden');
+  const fechas=js.map(j=>j.f).filter(Boolean).sort();
+  box.innerHTML='<label>Jugadores de Cuartillos</label>'+
+    `<input id="cuartBusca" placeholder="Buscar por nombre" value="${esc(buscaJug)}">`+
+    '<div class="chips wrap2 listaj" id="cuartLista" style="margin-top:10px"></div>'+
+    '<p class="note" id="cuartPie">'+
+      (fechas.length?'H\u00e1ndicaps federados al '+fechas[fechas.length-1].split('-').reverse().join('-')+'. ':'')+
+      'Temporada '+(CUART.temporada||'')+', '+js.length+' jugadores. Toca uno para meterlo en la partida.</p>'+
+    '<button class="chip sm" id="cuartRef" style="width:100%">Actualizar desde Cuartillos</button>';
+  const inp=document.getElementById('cuartBusca');
+  inp.oninput=()=>{ buscaJug=inp.value; pintaListaCuart(); };
+  document.getElementById('cuartRef').onclick=function(){ refrescaCuartillos(this); };
+  pintaListaCuart();
+}
+function pintaListaCuart(){
+  const cont=document.getElementById('cuartLista'); if(!cont) return;
+  const k=clave(buscaJug);
+  const js=(CUART.jugadores||[]).filter(j=>!k||clave(j.n).indexOf(k)>=0);
+  cont.innerHTML = js.length
+    ? js.map((j,i)=>`<button class="chip sm" data-cj="${i}">${esc(j.n)} <em>${j.h==null?'\u2014':j.h}</em></button>`).join('')
+    : '<p class="note" style="margin:0">Ninguno se llama as\u00ed.</p>';
+  cont.querySelectorAll('[data-cj]').forEach(el=>el.onclick=()=>{
+    const j=js[+el.dataset.cj];
+    meteJugador(j.n, j.h);
+  });
+}
+
+/* Mismo criterio que herramientas/importar_cuartillos.py: si cambias uno,
+   cambia el otro. Esto es el "puntero": baja los datos de verdad cuando hay
+   cobertura y los guarda en el movil, por encima de la copia del repo. */
+function derivaCuartillos(camp,jug,hcp){
+  const porClave={};
+  camp.hoyos.forEach(h=>{ (porClave[h.campoBarra]=porClave[h.campoBarra]||{})[h.hoyo]=h; });
+  const cs=[];
+  camp.slope.forEach(s=>{
+    const hh=porClave[s.campoBarra]||{}; const par=[],si=[];
+    for(let i=1;i<=18;i++){ if(!hh[i]) return; par.push(hh[i].par); si.push(hh[i].handicap); }
+    if(par.some(x=>x==null)) return;
+    if(!s.valorCampoTotal || !s.valorSlopeTotal) return;
+    const orden=[...si].sort((a,b)=>a-b);
+    if(!orden.every((v,i)=>v===i+1)) return;   // la app exige del 1 al 18 sin repetir
+    cs.push({n:s.campo+' \u00b7 '+s.barras, campo:s.campo,
+      vc:Math.round(s.valorCampoTotal*10)/10, sl:+s.valorSlopeTotal, par, si});
+  });
+  cs.sort((a,b)=>a.campo.localeCompare(b.campo)||a.n.localeCompare(b.n));
+  const ultimo={};
+  hcp.slice().sort((a,b)=>a.fecha<b.fecha?-1:1).forEach(h=>{ ultimo[h.nombre]=h; });
+  const temporada=Math.max.apply(null,jug.map(j=>j.temporada));
+  const js=jug.filter(j=>j.temporada===temporada && j.tipoParticipacion!=='No')
+    .map(j=>({n:j.nombre, h:ultimo[j.nombre]?ultimo[j.nombre].handicap:null,
+              f:ultimo[j.nombre]?ultimo[j.nombre].fecha:null}))
+    .sort((a,b)=>a.n.localeCompare(b.n));
+  return {generado:new Date().toISOString().slice(0,10),
+          origen:'aaguirre-nuv/cuartillos-golf-', temporada, campos:cs, jugadores:js};
+}
+function refrescaCuartillos(btn){
+  const base='https://aaguirre-nuv.github.io/cuartillos-golf-/datos/';
+  btn.disabled=true; btn.textContent='Descargando\u2026';
+  Promise.all(['campos.json','jugadores.json','handicaps.json'].map(f=>
+    fetch(base+f,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error(f); return r.json(); })
+  )).then(([camp,jug,hcp])=>{
+    const d=derivaCuartillos(camp,jug,hcp);
+    if(!d.campos.length && !d.jugadores.length) throw new Error('vacio');
+    CUART=d; dbSet('cuartillos',d); invalidaCampos(); pintaTodo();
+  }).catch(()=>{
+    btn.disabled=false; btn.textContent='Actualizar desde Cuartillos';
+    alert('No he podido actualizar. Hace falta cobertura: los datos que ya tienes siguen ah\u00ed.');
+  });
 }
 
 function sorted18(a){
@@ -1327,9 +1453,9 @@ function sorted18(a){
 }
 function aCustom(){
   if(S.campo!=='x'){
-    const i=+S.campo, c=campoActual();
+    const c=campoActual();
     // si venia de uno tuyo, lo recordamos para poder actualizarlo en vez de duplicarlo
-    S.base = i>=CAMPOS.length && EXTRA[i-CAMPOS.length] ? EXTRA[i-CAMPOS.length].n : null;
+    S.base = (c && c.fuente==='guardados') ? c.n : null;
     S.name=(c?c.n:'Campo')+' (editado)'; S.campo='x';
   }
 }
@@ -1422,5 +1548,6 @@ cargaAlmacen();
   }
   delete S.extra;
   pintaTodo();
+  cargaCuartillos();
 })();
 </script>
