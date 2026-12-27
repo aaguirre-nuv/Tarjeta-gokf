@@ -144,6 +144,12 @@ main{padding:14px 12px 0;max-width:560px;margin:0 auto}
 .gpjleg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .histc{border-top:1px solid var(--line);padding-top:6px;margin:0 0 6px}
 .histc .sc{margin:4px 0 2px}
+.hjug{border-top:1px solid var(--line);padding:8px 0 4px;margin-top:4px}
+.hjug:first-child{border-top:none;margin-top:0}
+.hjn{padding:0 12px 2px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hjn b{font-family:var(--disp);font-weight:700;font-size:17px}
+.hjn small{font-size:11px;color:var(--muted)}
+.hpj{padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
 .hmain .cv{color:var(--muted);font-size:13px}
 .sc .rec{position:absolute;top:1px;left:50%;transform:translateX(-50%);
   font-style:normal;font-size:9px;line-height:1;color:var(--yellow);letter-spacing:.08em}
@@ -909,8 +915,10 @@ function resumenPartida(){
       g:m.g,hoyos:m.n,bru:m.bru,net:m.net,stb:m.stb,ida:m.ida,vta:m.vta,
       eag:m.eag,bir:m.bir,pares:m.par,bog:m.bog,dbl:m.dbl}; })};
   if(S.mode==='parejas' && A.length===4){
-    const {tot,ac}=parejasCalc();
+    const {res,tot,ac}=parejasCalc();
     r.parejas=[0,1].map(k=>({n:nombrePareja(k),pts:ac[k],mb:tot[k].mb,pb:tot[k].pb,ex:tot[k].ex,gan:tot[k].gan}));
+    // la diferencia de cada hoyo, para poder dibujar el partido en el histórico
+    r.parejasHoyo=res.map(x=>x?x.p[0]-x.p[1]:null);
   }
   const {t}=totales();
   r.jug.forEach((j,k)=>j.pts=Math.round((t[A[k].i]||0)*10)/10);
@@ -1205,80 +1213,21 @@ function pintaTarjeta(){
     '«Al par» es el neto sobre el par del campo, y «En» los hoyos jugados.';
 }
 
-/* Golpes que recibia un jugador en un hoyo, con los datos archivados: no
-   puede usar recibidos(), que mira el estado de la partida en curso. */
-function recibidosHist(hcp,si,neto){
-  if(!neto) return 0;
-  const h=Math.round(hcp||0);
-  if(h>=0) return Math.floor(h/18) + ((si <= h%18) ? 1 : 0);
-  const n=-h; return (si > 18-n) ? -1 : 0;
-}
-
-/* Tarjeta hoyo a hoyo de una vuelta guardada, a partir de parCampo y siCampo,
-   que se archivaban desde el principio pero no se leian en ningun sitio. */
-function tarjetaHist(r){
-  if(!r.parCampo || !r.siCampo || !r.scores)
-    return '<p class="note" style="margin:0 12px 10px">Esta vuelta se guard\u00f3 antes de que se archivara la tarjeta hoyo a hoyo.</p>';
-  const marca=(g,pr)=>{ const d=g-pr; return d<=-2?'eag':d===-1?'bird':d===1?'bog':d>=2?'dbl':''; };
-  const col=(j,n)=> (j.i==null?n:j.i);
-  const bloque=(a,b,lab)=>{
-    let t='<table class="sc"><tr class="hn"><td class="lb">Hoyo</td>';
-    for(let k=a;k<b;k++) t+=`<td>${k+1}</td>`;
-    t+=`<td class="tt">${lab}</td></tr>`;
-    t+='<tr class="ref"><td class="lb">Hcp</td>';
-    for(let k=a;k<b;k++) t+=`<td>${r.siCampo[k]}</td>`;
-    t+='<td class="tt"></td></tr>';
-    let sp=0; for(let k=a;k<b;k++) sp+=r.parCampo[k];
-    t+='<tr class="ref"><td class="lb">Par</td>';
-    for(let k=a;k<b;k++) t+=`<td>${r.parCampo[k]}</td>`;
-    t+=`<td class="tt">${sp}</td></tr>`;
-    r.jug.forEach((j,n)=>{
-      const c=col(j,n); let g=0;
-      t+=`<tr class="gl"><td class="lb">${esc(String(j.n).split(' ')[0])}</td>`;
-      for(let k=a;k<b;k++){
-        const v=(r.scores[k]||[])[c];
-        if(v!=null) g+=v;
-        const rec=recibidosHist(j.hj, r.siCampo[k], r.net!==false);
-        t+='<td>'+
-          (rec>0?`<i class="rec">${'\u2022'.repeat(Math.min(rec,3))}</i>`:rec<0?'<i class="rec">\u2212</i>':'')+
-          (v==null?'<div class="gs">\u00b7</div>':`<div class="gs ${marca(v,r.parCampo[k])}">${v}</div>`)+'</td>';
-      }
-      t+=`<td class="tt"><div class="gs">${g||''}</div></td></tr>`;
-    });
-    return t+'</table>';
-  };
-  return '<div class="histc">'+bloque(0,9,'Ida')+bloque(9,18,'Vta')+
-    `<p class="note" style="margin:2px 12px 10px">Par ${r.par} \u00b7 VC ${r.vc||'\u2014'} \u00b7 slope ${r.sl||'\u2014'}. `+
-    'El punto sobre la casilla es el golpe que recib\u00eda ese jugador en el hoyo.</p></div>';
-}
-
-/* Dos tonos divergentes validados contra la superficie oscura de la app. */
-const PJC=['#C09410','#4A90E2'];
-
-/* Gráfico del partido de parejas: arriba lo que se lleva cada pareja en cada
-   hoyo, abajo cómo se mueve la diferencia. Dos paneles con su propio eje en
-   vez de uno con dos escalas, que es la trampa de siempre. */
-function pintaGraficoParejas(){
-  const t=document.getElementById('gpjTit'), b=document.getElementById('gpjBox');
-  if(!t||!b) return;
-  const esconde=()=>{ t.classList.add('hidden'); b.classList.add('hidden'); b.innerHTML=''; };
-  if(S.mode!=='parejas' || act().length!==4) return esconde();
-  const {res}=parejasCalc();
-  const hay=res.filter(Boolean).length;
-  if(!hay) return esconde();
-  t.classList.remove('hidden'); b.classList.remove('hidden');
-
+/* El dibujo del partido de parejas, compartido por la tarjeta en juego y el
+   histórico, para que los dos cuenten lo mismo. `dif` es la diferencia de
+   puntos de cada hoyo, o null si ese hoyo no tiene resultado. */
+function svgParejas(dif, opts){
+  opts=opts||{};
   const W=344, PL=16, PR=8, ancho=W-PL-PR, paso=ancho/18, barra=Math.min(11,paso-6);
   const x=h=>PL+paso*h+paso/2;
 
   // panel de arriba: diferencia de puntos en cada hoyo
-  const dif=res.map(r=>r?r.p[0]-r.p[1]:null);
   const topMax=Math.max(1,...dif.filter(v=>v!=null).map(Math.abs));
   const A0=20, AH=54, Acero=A0+AH/2;
   const ay=v=>Acero-(v/topMax)*(AH/2-3);
 
   // panel de abajo: la diferencia acumulada
-  let ac=0; const acum=res.map(r=>{ if(!r) return null; ac+=r.p[0]-r.p[1]; return ac; });
+  let ac=0; const acum=dif.map(v=>{ if(v==null) return null; ac+=v; return ac; });
   const vals=acum.filter(v=>v!=null).concat([0]);
   const lo=Math.min(...vals), hi=Math.max(...vals);
   const B0=108, BH=74;
@@ -1335,18 +1284,108 @@ function pintaGraficoParejas(){
   g+=`<line class="cero" x1="${PL}" y1="${Bcero}" x2="${W-PR}" y2="${Bcero}"/>`;
   g+=`<text class="rot" x="${PL-2}" y="${Bcero-3}" text-anchor="end">0</text>`;
   // zonas para saltar al hoyo
-  for(let h=0;h<18;h++)
+  if(opts.toca) for(let h=0;h<18;h++)
     g+=`<rect class="toca" data-gh="${h}" x="${PL+paso*h}" y="${A0-12}" width="${paso}" height="${B0+BH-A0+16}" rx="3"/>`;
+
+  return `<svg class="gpj" viewBox="0 0 ${W} ${B0+BH+20}" role="img" aria-label="Puntos por hoyo y diferencia acumulada">${g}</svg>`;
+}
+
+/* Dos tonos divergentes validados contra la superficie oscura de la app. */
+const PJC=['#C09410','#4A90E2'];
+
+/* Gráfico del partido de parejas: arriba lo que se lleva cada pareja en cada
+   hoyo, abajo cómo se mueve la diferencia. Dos paneles con su propio eje en
+   vez de uno con dos escalas, que es la trampa de siempre. */
+function pintaGraficoParejas(){
+  const t=document.getElementById('gpjTit'), b=document.getElementById('gpjBox');
+  if(!t||!b) return;
+  const esconde=()=>{ t.classList.add('hidden'); b.classList.add('hidden'); b.innerHTML=''; };
+  if(S.mode!=='parejas' || act().length!==4) return esconde();
+  const {res}=parejasCalc();
+  const hay=res.filter(Boolean).length;
+  if(!hay) return esconde();
+  t.classList.remove('hidden'); b.classList.remove('hidden');
 
   b.innerHTML=
     `<div class="gpjleg"><span><i style="background:${PJC[0]}"></i>${esc(nombrePareja(0))}</span>`+
     `<span><i style="background:${PJC[1]}"></i>${esc(nombrePareja(1))}</span></div>`+
-    `<svg class="gpj" viewBox="0 0 ${W} ${B0+BH+20}" role="img" aria-label="Puntos por hoyo y diferencia acumulada">${g}</svg>`+
+    svgParejas(res.map(x=>x?x.p[0]-x.p[1]:null), {toca:true})+
     `<p class="note" style="margin:6px 2px 0">Arriba, los puntos que saca cada pareja en cada hoyo. `+
     `Abajo, c\u00f3mo se mueve la diferencia. Toca un hoyo para ir a \u00e9l; el detalle n\u00famero a n\u00famero est\u00e1 en la tarjeta de cada jugador.</p>`;
   b.querySelectorAll('[data-gh]').forEach(el=>el.onclick=()=>{
     S.hole=+el.dataset.gh; save(); pintaHoyo(); irA('hoyo');
   });
+}
+/* Golpes que recibia un jugador en un hoyo, con los datos archivados: no
+   puede usar recibidos(), que mira el estado de la partida en curso. */
+function recibidosHist(hcp,si,neto){
+  if(!neto) return 0;
+  const h=Math.round(hcp||0);
+  if(h>=0) return Math.floor(h/18) + ((si <= h%18) ? 1 : 0);
+  const n=-h; return (si > 18-n) ? -1 : 0;
+}
+
+/* Tarjeta hoyo a hoyo de una vuelta guardada, a partir de parCampo y siCampo,
+   que se archivaban desde el principio pero no se leian en ningun sitio. */
+function tarjetaHist(r){
+  if(!r.parCampo || !r.siCampo || !r.scores)
+    return '<p class="note" style="margin:0 12px 10px">Esta vuelta se guard\u00f3 antes de que se archivara la tarjeta hoyo a hoyo.</p>';
+  const marca=(g,pr)=>{ const d=g-pr; return d<=-2?'eag':d===-1?'bird':d===1?'bog':d>=2?'dbl':''; };
+  const col=(j,n)=> (j.i==null?n:j.i);
+
+  /* Nueve hoyos de UN jugador. Agrupado por jugador y no por mitad de campo:
+     la ida y la vuelta de cada uno juntas se leen como la tarjeta de papel. */
+  const nueve=(j,c,a,b,lab)=>{
+    let t='<table class="sc"><tr class="hn"><td class="lb">Hoyo</td>';
+    for(let k=a;k<b;k++) t+=`<td>${k+1}</td>`;
+    t+=`<td class="tt">${lab}</td></tr>`;
+    let sp=0; for(let k=a;k<b;k++) sp+=r.parCampo[k];
+    t+='<tr class="ref"><td class="lb">Par</td>';
+    for(let k=a;k<b;k++) t+=`<td>${r.parCampo[k]}</td>`;
+    t+=`<td class="tt">${sp}</td></tr>`;
+    let g=0;
+    t+='<tr class="gl"><td class="lb">Golpes</td>';
+    for(let k=a;k<b;k++){
+      const v=(r.scores[k]||[])[c];
+      if(v!=null) g+=v;
+      const rec=recibidosHist(j.hj, r.siCampo[k], r.net!==false);
+      t+='<td>'+
+        (rec>0?`<i class="rec">${'\u2022'.repeat(Math.min(rec,3))}</i>`:rec<0?'<i class="rec">\u2212</i>':'')+
+        (v==null?'<div class="gs">\u00b7</div>':`<div class="gs ${marca(v,r.parCampo[k])}">${v}</div>`)+'</td>';
+    }
+    t+=`<td class="tt"><div class="gs">${g||''}</div></td></tr>`;
+    return t+'</table>';
+  };
+
+  const fichas=r.jug.map((j,n)=>{
+    const c=col(j,n);
+    return '<div class="hjug">'+
+      `<div class="hjn"><b>${esc(j.n)}</b><small>Hcp ${j.hcp} \u00b7 juego ${j.hj}`+
+      `${j.g?' \u00b7 '+j.g+' golpes':''}</small></div>`+
+      nueve(j,c,0,9,'Ida')+nueve(j,c,9,18,'Vta')+'</div>';
+  }).join('');
+
+  // el partido de parejas, si lo hubo
+  let pj='';
+  if(r.parejas && r.parejas.length===2){
+    const [PA,PB]=r.parejas;
+    const emp=PA.pts===PB.pts;
+    const gana=emp?'':(PA.pts>PB.pts?PA.n:PB.n);
+    pj='<div class="hpj">'+
+      `<div class="gpjleg"><span><i style="background:${PJC[0]}"></i>${esc(PA.n)} ${PA.pts}</span>`+
+      `<span><i style="background:${PJC[1]}"></i>${esc(PB.n)} ${PB.pts}</span></div>`+
+      (r.parejasHoyo
+        ? svgParejas(r.parejasHoyo,{})
+        : '<p class="note" style="margin:0 2px 4px">Esta vuelta se guard\u00f3 antes de que se archivara el partido hoyo a hoyo.</p>')+
+      `<p class="note" style="margin:6px 2px 0">`+
+      (emp?'<b>Empate</b> a '+PA.pts+' puntos.'
+          :`<b>${esc(gana)}</b> gana ${Math.max(PA.pts,PB.pts)}-${Math.min(PA.pts,PB.pts)}.`)+
+      '</p></div>';
+  }
+
+  return '<div class="histc">'+pj+fichas+
+    `<p class="note" style="margin:2px 12px 10px">Par ${r.par} \u00b7 VC ${r.vc||'\u2014'} \u00b7 slope ${r.sl||'\u2014'}. `+
+    'El punto sobre la casilla es el golpe que recib\u00eda ese jugador en el hoyo.</p></div>';
 }
 
 let histAbierta=null;

@@ -1,7 +1,7 @@
 /* Guarda la app entera en el móvil para que funcione sin cobertura.
    Al cambiar cualquier fichero de la lista hay que subir VERSION: es lo que
    hace que el navegador se baje la copia nueva. */
-const VERSION = 'v19';
+const VERSION = 'v20';
 const CACHE = 'tarjeta-' + VERSION;
 
 const FICHEROS = [
