@@ -102,6 +102,9 @@ main{padding:14px 12px 0;max-width:560px;margin:0 auto}
   font-size:11px;letter-spacing:.06em;text-transform:uppercase;vertical-align:1px}
 .golpe.menos{background:transparent;color:#F2938A;border:1px solid rgba(226,72,59,.7)}
 .sc tr.gl td{position:relative}
+.histc{border-top:1px solid var(--line);padding-top:6px;margin:0 0 6px}
+.histc .sc{margin:4px 0 2px}
+.hmain .cv{color:var(--muted);font-size:13px}
 .sc .rec{position:absolute;top:1px;left:50%;transform:translateX(-50%);
   font-style:normal;font-size:9px;line-height:1;color:var(--yellow);letter-spacing:.08em}
 .hpts{
@@ -849,7 +852,7 @@ function resumenPartida(){
   const r={fecha:new Date().toISOString().slice(0,10), campo:S.name, par:parTotal(),
     modo:S.mode, net:S.net, hcpMode:S.hcpMode, vc:S.vc, sl:S.sl,
     parCampo:[...S.par], siCampo:[...S.si], scores:S.scores.map(x=>[...x]),
-    jug:A.map(p=>{ const m=metricas(p.i); return {n:corto(p),hcp:p.hcp,hj:hjuego(p.i),
+    jug:A.map(p=>{ const m=metricas(p.i); return {n:corto(p),i:p.i,hcp:p.hcp,hj:hjuego(p.i),
       g:m.g,hoyos:m.n,bru:m.bru,net:m.net,stb:m.stb,ida:m.ida,vta:m.vta,
       eag:m.eag,bir:m.bir,pares:m.par,bog:m.bog,dbl:m.dbl}; })};
   if(S.mode==='parejas' && A.length===4){
@@ -1134,6 +1137,54 @@ function pintaTarjeta(){
     '«Al par» es el neto sobre el par del campo, y «En» los hoyos jugados.';
 }
 
+/* Golpes que recibia un jugador en un hoyo, con los datos archivados: no
+   puede usar recibidos(), que mira el estado de la partida en curso. */
+function recibidosHist(hcp,si,neto){
+  if(!neto) return 0;
+  const h=Math.round(hcp||0);
+  if(h>=0) return Math.floor(h/18) + ((si <= h%18) ? 1 : 0);
+  const n=-h; return (si > 18-n) ? -1 : 0;
+}
+
+/* Tarjeta hoyo a hoyo de una vuelta guardada, a partir de parCampo y siCampo,
+   que se archivaban desde el principio pero no se leian en ningun sitio. */
+function tarjetaHist(r){
+  if(!r.parCampo || !r.siCampo || !r.scores)
+    return '<p class="note" style="margin:0 12px 10px">Esta vuelta se guard\u00f3 antes de que se archivara la tarjeta hoyo a hoyo.</p>';
+  const marca=(g,pr)=>{ const d=g-pr; return d<=-2?'eag':d===-1?'bird':d===1?'bog':d>=2?'dbl':''; };
+  const col=(j,n)=> (j.i==null?n:j.i);
+  const bloque=(a,b,lab)=>{
+    let t='<table class="sc"><tr class="hn"><td class="lb">Hoyo</td>';
+    for(let k=a;k<b;k++) t+=`<td>${k+1}</td>`;
+    t+=`<td class="tt">${lab}</td></tr>`;
+    t+='<tr class="ref"><td class="lb">Hcp</td>';
+    for(let k=a;k<b;k++) t+=`<td>${r.siCampo[k]}</td>`;
+    t+='<td class="tt"></td></tr>';
+    let sp=0; for(let k=a;k<b;k++) sp+=r.parCampo[k];
+    t+='<tr class="ref"><td class="lb">Par</td>';
+    for(let k=a;k<b;k++) t+=`<td>${r.parCampo[k]}</td>`;
+    t+=`<td class="tt">${sp}</td></tr>`;
+    r.jug.forEach((j,n)=>{
+      const c=col(j,n); let g=0;
+      t+=`<tr class="gl"><td class="lb">${esc(String(j.n).split(' ')[0])}</td>`;
+      for(let k=a;k<b;k++){
+        const v=(r.scores[k]||[])[c];
+        if(v!=null) g+=v;
+        const rec=recibidosHist(j.hj, r.siCampo[k], r.net!==false);
+        t+='<td>'+
+          (rec>0?`<i class="rec">${'\u2022'.repeat(Math.min(rec,3))}</i>`:rec<0?'<i class="rec">\u2212</i>':'')+
+          (v==null?'<div class="gs">\u00b7</div>':`<div class="gs ${marca(v,r.parCampo[k])}">${v}</div>`)+'</td>';
+      }
+      t+=`<td class="tt"><div class="gs">${g||''}</div></td></tr>`;
+    });
+    return t+'</table>';
+  };
+  return '<div class="histc">'+bloque(0,9,'Ida')+bloque(9,18,'Vta')+
+    `<p class="note" style="margin:2px 12px 10px">Par ${r.par} \u00b7 VC ${r.vc||'\u2014'} \u00b7 slope ${r.sl||'\u2014'}. `+
+    'El punto sobre la casilla es el golpe que recib\u00eda ese jugador en el hoyo.</p></div>';
+}
+
+let histAbierta=null;
 function pintaStats(){
   const cont=document.getElementById('statNow');
   if(!cont) return;
@@ -1199,12 +1250,17 @@ function pintaStats(){
     const g=r.parejas ? (r.parejas[0].pts===r.parejas[1].pts?'Empate':
         (r.parejas[0].pts>r.parejas[1].pts?r.parejas[0]:r.parejas[1]).n+' '+Math.max(r.parejas[0].pts,r.parejas[1].pts)+'-'+Math.min(r.parejas[0].pts,r.parejas[1].pts))
       : ord[0].n+' · '+ord[0].stb+' pts';
+    const ab=histAbierta===i;
     return `<div class="hrow">
-      <div class="hmain"><b>${esc(r.campo)}</b><small>${r.fecha} · ${MODES[r.modo]?MODES[r.modo].n:r.modo} · ${r.jug.length} jugadores</small>
-        <small class="win">${esc(g)}</small></div>
-      <button class="hdel" data-del="${i}" aria-label="Borrar partida">×</button></div>`;
+      <button class="hmain" data-h="${i}"><b>${esc(r.campo)} <span class="cv">${ab?'\u2227':'\u2228'}</span></b><small>${r.fecha} · ${MODES[r.modo]?MODES[r.modo].n:r.modo} · ${r.jug.length} jugadores</small>
+        <small class="win">${esc(g)}</small></button>
+      <button class="hdel" data-del="${i}" aria-label="Borrar partida">×</button></div>`+
+      (ab?tarjetaHist(r):'');
   }).join('')+'</div>';
   hc.innerHTML=h;
+  hc.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.h; histAbierta = histAbierta===i ? null : i; pintaStats();
+  });
   hc.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(!confirm('¿Borrar esta partida del histórico?')) return;
     HIST.splice(+b.dataset.del,1); dbSet('historico',HIST); pintaStats();
