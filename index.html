@@ -109,13 +109,15 @@ main{padding:14px 12px 0;max-width:560px;margin:0 auto}
 
 /* fila de jugador */
 .prow{
-  background:var(--surface);border:1px solid var(--line);border-radius:16px;
-  padding:12px;margin-bottom:10px;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:8px 10px;margin-bottom:8px;
+  display:flex;align-items:center;gap:7px;
 }
-.prow .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-.pname{font-family:var(--disp);font-weight:700;font-size:24px;letter-spacing:.01em;line-height:1;
+.prow .who{flex:1;min-width:0}
+.pname{font-family:var(--disp);font-weight:700;font-size:19px;letter-spacing:.01em;line-height:1.05;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ptag{font-size:12px;color:var(--muted);margin-top:3px;letter-spacing:.02em}
+.ptag{font-size:11px;color:var(--muted);margin-top:2px;letter-spacing:.02em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dots{color:var(--yellow);letter-spacing:.1em}
 /* golpes que recibe el jugador EN ESTE hoyo */
 .golpe{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;
@@ -129,26 +131,25 @@ main{padding:14px 12px 0;max-width:560px;margin:0 auto}
 .sc .rec{position:absolute;top:1px;left:50%;transform:translateX(-50%);
   font-style:normal;font-size:9px;line-height:1;color:var(--yellow);letter-spacing:.08em}
 .hpts{
-  font-family:var(--disp);font-weight:700;font-size:30px;line-height:1;color:var(--yellow);
-  min-width:56px;text-align:right;
+  flex:0 0 50px;font-family:var(--disp);font-weight:700;font-size:26px;line-height:1;
+  text-align:center;color:var(--text);
 }
-.hpts small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;font-weight:600}
-.stepper{display:flex;align-items:center;gap:10px}
+.hpts small{display:block;font-size:9px;letter-spacing:.1em;color:var(--muted);
+  text-transform:uppercase;font-weight:600;margin-top:2px}
+.hpts.under{color:var(--yellow)}
+.hpts.over{color:#F2938A}
+.hpts.even{color:var(--text)}
 .step{
-  flex:0 0 62px;height:62px;border-radius:16px;background:var(--surface2);
-  border:1px solid var(--line);font-size:30px;font-weight:600;line-height:1;
+  flex:0 0 42px;height:46px;border-radius:12px;background:var(--surface2);
+  border:1px solid var(--line);font-size:24px;font-weight:600;line-height:1;
   display:flex;align-items:center;justify-content:center;
 }
 .step:active{background:var(--line)}
 .val{
-  flex:1;height:62px;border-radius:16px;background:#0A1A15;border:1px solid var(--line);
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  font-family:var(--disp);font-weight:700;font-size:34px;line-height:1;
+  flex:0 0 52px;height:46px;border-radius:12px;background:#0A1A15;border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--disp);font-weight:700;font-size:26px;line-height:1;
 }
-.val .rel{font-size:15px;font-weight:600;padding:2px 7px;border-radius:6px}
-.rel.under{background:var(--yellow);color:#14261C}
-.rel.over{background:rgba(226,72,59,.18);color:#F2938A}
-.rel.even{background:var(--line);color:var(--muted)}
 .val.empty{color:var(--muted)}
 
 /* clasificación */
@@ -913,25 +914,24 @@ function pintaHoyo(){
     const rec=recibidos(hjuego(p.i),S.si[h]);
     const nt=g==null?null:g-rec;
     const d=nt==null?null:nt-S.par[h];
-    const rel = d==null?'':`<span class="rel ${d<0?'under':d>0?'over':'even'}">${d>0?'+':''}${d}</span>`;
     let pts = P? (Math.round(P[p.i]*10)/10) : '—';
     if(S.mode==='skins') pts = sk ? (sk.win===p.i ? sk.val : 0) : '—';
+    // una sola fila: nombre, el +/- con el bruto, y el neto a la derecha
+    const cls = d==null?'':(d<0?'under':d>0?'over':'even');
+    const unidad = MODES[S.mode].unit;
+    const pie = unidad==='neto' ? 'neto' : `${pts} ${unidad}`;
     const el=document.createElement('div'); el.className='prow';
     el.innerHTML=`
-      <div class="top">
-        <div style="min-width:0">
-          <div class="pname">${esc(p.name||'Jugador '+(p.i+1))}</div>
-          <div class="ptag">Hcp ${p.hcp}${S.hcpMode==='exacto'?' · juego '+hjuego(p.i):''}${
-            rec>0?`<span class="golpe">${rec===1?'1 golpe':rec+' golpes'}</span>`
-            :rec<0?'<span class="golpe menos">−1 golpe</span>':''}</div>
-        </div>
-        <div class="hpts">${pts}<small>${MODES[S.mode].unit}</small></div>
+      <div class="who">
+        <div class="pname">${esc(p.name||'Jugador '+(p.i+1))}</div>
+        <div class="ptag">Hcp ${p.hcp}${S.hcpMode==='exacto'?' · j '+hjuego(p.i):''}${
+          rec>0?`<span class="golpe">+${rec}</span>`
+          :rec<0?'<span class="golpe menos">−1</span>':''}</div>
       </div>
-      <div class="stepper">
-        <button class="step" data-m="-1" data-p="${p.i}">−</button>
-        <div class="val ${g==null?'empty':''}">${g==null?'—':g}${rel}</div>
-        <button class="step" data-m="1" data-p="${p.i}">+</button>
-      </div>`;
+      <button class="step" data-m="-1" data-p="${p.i}">−</button>
+      <div class="val ${g==null?'empty':''}">${g==null?'—':g}</div>
+      <button class="step" data-m="1" data-p="${p.i}">+</button>
+      <div class="hpts ${cls}">${nt==null?'—':nt}<small>${pie}</small></div>`;
     box.appendChild(el);
   });
   box.querySelectorAll('.step').forEach(b=>b.onclick=()=>{
