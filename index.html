@@ -1002,17 +1002,27 @@ function pintaHoyo(){
   const pj=document.getElementById('pjBox');
   if(S.mode==='parejas' && act().length===4){
     const {res,tot,ac}=parejasCalc(); const r=res[h];
-    const vent = ac[0]===ac[1]?'Empate':(ac[0]>ac[1]?nombrePareja(0):nombrePareja(1))+' +'+Math.abs(ac[0]-ac[1]);
+    /* El acumulado que se enseña es el de HASTA ESTE HOYO, no el de la vuelta
+       entera: al volver a un hoyo anterior, el marcador que tenía sentido era
+       el de ese momento, no uno que incluye hoyos que aún no has mirado. */
+    const hasta=[0,1].map(k=>res.slice(0,h+1).reduce((a,x)=>a+(x?x.p[k]:0),0));
+    const ultimo=res.reduce((a,x,i)=>x?i:a,-1);
+    const marcador=(v,etiqueta)=>{
+      const d=v[0]-v[1];
+      return etiqueta+(d===0?'empate':(d>0?nombrePareja(0):nombrePareja(1))+' +'+Math.abs(d));
+    };
     pj.innerHTML='<div class="sect-title">Parejas</div><div class="card pjc">'+
       [0,1].map(k=>{
-        const opc = r? r.opc===k : (ac[k]<ac[1-k]);
+        const opc = r? r.opc===k : (hasta[k]<hasta[1-k]);
         return `<div class="pjrow ${r&&r.p[k]>r.p[1-k]?'win':''}">
           <div class="pjn">${esc(nombrePareja(k))}${opc?'<span class="verde">verdes</span>':''}</div>
           <div class="pjh">${r?(r.p[k]?'+'+r.p[k]:'0'):'—'}</div>
-          <div class="pjt">${ac[k]}</div></div>`;
+          <div class="pjt">${hasta[k]}</div></div>`;
       }).join('')+
       `<div class="pjft">${r?detalleHoyo(r):'Faltan golpes por meter en este hoyo'}</div>`+
-      `<div class="pjft"><b>${esc(vent)}</b></div></div>`;
+      `<div class="pjft"><b>${esc(marcador(hasta,'Tras el hoyo '+(h+1)+': '))}</b></div>`+
+      (ultimo>h ? `<div class="pjft">${esc(marcador(ac,'Con los '+(ultimo+1)+' hoyos metidos: '))}</div>` : '')+
+      '</div>';
   } else pj.innerHTML='';
   pintaLead();
   const {bote}=totales();
