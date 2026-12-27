@@ -365,8 +365,10 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
       <div class="field hidden" id="newBox" style="margin-top:12px">
         <label for="cNom">Guardar como campo nuevo</label>
         <div class="two"><input id="cNom" placeholder="Nombre del campo"><button class="chip" id="cSave" style="flex:0 0 100px">Guardar</button></div>
+        <button class="chip hidden" id="cUpd" style="width:100%;margin-top:8px"></button>
       </div>
       <p class="note" id="cInfo"></p>
+      <div id="misCampos"></div>
       <div class="grid18" id="courseGrid"></div>
     </div>
 
@@ -398,16 +400,57 @@ let ROSTER=[], HIST=[], EXTRA=[];
 function cargaAlmacen(){
   ROSTER=dbGet('jugadores',[]); HIST=dbGet('historico',[]); EXTRA=dbGet('campos',[]);
 }
+/* clave de comparacion: sin mayusculas, sin acentos y sin espacios de mas,
+   para que "Alvaro", "Álvaro" y "alvaro " sean el mismo jugador */
+function clave(s){
+  return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/\s+/g,' ').trim();
+}
+const esHueco = n => !n || /^jugador\s*\d*$/i.test(String(n).trim());
+const iRoster = n => { const k=clave(n); return k?ROSTER.findIndex(r=>clave(r.n)===k):-1; };
+
+/* Mete en "Tus jugadores" a los de la partida. Se llama al CONFIRMAR un nombre
+   (al salir del campo), nunca mientras se teclea: si no, cada letra dejaba un
+   jugador suelto ("N", "Na", "Nac"...). */
 function syncRoster(){
   let ch=false;
   act().forEach(p=>{
     const n=(p.name||'').trim();
-    if(!n || /^jugador\s*\d*$/i.test(n)) return;
-    const k=ROSTER.findIndex(r=>r.n.toLowerCase()===n.toLowerCase());
+    if(esHueco(n)) return;
+    const k=iRoster(n);
     if(k<0){ ROSTER.push({n,h:p.hcp,m:S.hcpMode}); ch=true; }
-    else if(ROSTER[k].h!==p.hcp || ROSTER[k].m!==S.hcpMode){ ROSTER[k]={n,h:p.hcp,m:S.hcpMode}; ch=true; }
+    else if(ROSTER[k].n!==n || ROSTER[k].h!==p.hcp || ROSTER[k].m!==S.hcpMode){
+      ROSTER[k]={n,h:p.hcp,m:S.hcpMode}; ch=true;
+    }
   });
   if(ch) dbSet('jugadores',ROSTER);
+}
+
+/* Corregir un nombre en la partida lo corrige en la lista, en vez de dejar dos. */
+function renombraRoster(prev,next,hcp){
+  const a=(prev||'').trim(), b=(next||'').trim();
+  if(esHueco(a) || clave(a)===clave(b)) return;
+  const k=iRoster(a); if(k<0) return;
+  if(esHueco(b)){ ROSTER.splice(k,1); dbSet('jugadores',ROSTER); return; }
+  const j=iRoster(b);
+  if(j>=0 && j!==k) ROSTER.splice(k,1);          // ya existia: se funden
+  else ROSTER[k]={n:b,h:hcp??ROSTER[k].h,m:S.hcpMode};
+  dbSet('jugadores',ROSTER);
+}
+
+/* Restos del fallo anterior: entradas que son el principio de otro nombre Y
+   tienen toda la cadena de prefijos desde una letra. Asi "Ana" junto a
+   "Anabel" no se toca, pero "N/Na/Nac/Nach" junto a "Nacho" si. */
+function prefijosSueltos(){
+  const hay=new Set(ROSTER.map(r=>clave(r.n)).filter(Boolean));
+  return ROSTER.filter(r=>{
+    const k=clave(r.n); if(!k) return false;
+    let largo=false;
+    hay.forEach(q=>{ if(q!==k && q.startsWith(k)) largo=true; });
+    if(!largo) return false;
+    for(let i=1;i<k.length;i++) if(!hay.has(k.slice(0,i))) return false;
+    return true;
+  });
 }
 
 const CAMPOS=[
@@ -464,7 +507,6 @@ function fresh(){
 /* ---------- guardado de la partida en curso ---------- */
 let saveT=null;
 function save(){
-  syncRoster();
   clearTimeout(saveT);
   saveT=setTimeout(()=>{
     try{
@@ -681,6 +723,7 @@ function resumenPartida(){
 function guardaPartida(){
   const hay=act().some(p=>metricas(p.i).n>0);
   if(!hay){ alert('Esta partida no tiene golpes que guardar.'); return false; }
+  syncRoster();
   HIST=[resumenPartida()].concat(HIST);
   dbSet('historico',HIST);
   return true;
@@ -995,27 +1038,77 @@ function pintaStats(){
   });
 }
 
+let editRoster=false, editCampos=false;
+const CAB = (t,id,on)=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'+
+  '<label style="margin:0">'+t+'</label>'+
+  '<button class="chip sm" id="'+id+'" style="padding:5px 12px;font-size:12px">'+(on?'Listo':'Editar')+'</button></div>';
+
 function pintaAjustes(){
   const n=act().length;
   const sl=document.getElementById('slots');
-  const libres=ROSTER.filter(r=>!act().some(p=>(p.name||'').trim().toLowerCase()===r.n.toLowerCase()));
+  const libres=ROSTER.filter(r=>!act().some(p=>clave(p.name)===clave(r.n)));
+  const basura=prefijosSueltos();
   sl.innerHTML='<div class="field"><label>¿Cuántos jugáis?</label>'+
     '<div class="chips">'+[2,3,4].map(k=>
       `<button class="chip ${n===k?'on':''}" data-cn="${k}">${k}</button>`).join('')+'</div></div>'+
     S.players.map((p,i)=> i<n ? `
     <div class="slot">
-      <div class="nn"><label>Jugador ${i+1}</label><input data-n="${i}" value="${esc(p.name)}" placeholder="Nombre"></div>
+      <div class="nn"><label>Jugador ${i+1}</label><input data-n="${i}" data-prev="${esc(p.name)}" value="${esc(p.name)}" placeholder="Nombre"></div>
       <div class="hh"><label>${S.hcpMode==='exacto'?'Exacto':'Juego'}</label><input data-h="${i}" type="number" step="0.1" inputmode="decimal" value="${p.hcp}"></div>
     </div>` : '').join('')+
-    (libres.length?'<div class="field" style="margin-top:2px"><label>Tus jugadores</label><div class="chips wrap2">'+
-      libres.map((r,k)=>`<button class="chip sm" data-ros="${k}">${esc(r.n)} <em>${r.h}</em></button>`).join('')+
-      '</div><p class="note">Toca uno para meterlo en la partida. Se guardan solos con el último hándicap que les pongas.</p></div>':'');
+    (ROSTER.length ? '<div class="field" style="margin-top:2px">'+CAB('Tus jugadores','rosEdit',editRoster)+
+      (editRoster
+        ? ROSTER.map((r,k)=>`
+          <div class="slot">
+            <div class="nn"><input data-rn="${k}" value="${esc(r.n)}" placeholder="Nombre"></div>
+            <div class="hh"><input data-rh="${k}" type="number" step="0.1" inputmode="decimal" value="${r.h}"></div>
+            <button class="x" data-rx="${k}" aria-label="Borrar ${esc(r.n)}">✕</button>
+          </div>`).join('')+
+          (basura.length?`<button class="chip sm" id="rosLimpia" style="width:100%;margin-top:4px">Limpiar ${basura.length} suelto${basura.length>1?'s':''}</button>`:'')+
+          '<p class="note">Cambia el nombre o el hándicap, o bórralos con ✕. Las partidas ya guardadas no cambian.</p>'
+        : (libres.length
+            ? '<div class="chips wrap2">'+libres.map((r,k)=>`<button class="chip sm" data-ros="${k}">${esc(r.n)} <em>${r.h}</em></button>`).join('')+'</div>'+
+              '<p class="note">Toca uno para meterlo en la partida. Se guardan solos con el último hándicap que les pongas.</p>'
+            : '<p class="note">Ya están todos en la partida.</p>'))+
+      '</div>' : '');
+
+  const rosEdit=document.getElementById('rosEdit');
+  if(rosEdit) rosEdit.onclick=()=>{ editRoster=!editRoster; pintaAjustes(); };
+  sl.querySelectorAll('[data-rn]').forEach(el=>el.onchange=()=>{
+    const k=+el.dataset.rn, nn=(el.value||'').trim();
+    if(!nn){ el.value=ROSTER[k].n; return; }
+    const j=iRoster(nn);
+    if(j>=0 && j!==k) ROSTER.splice(k,1);           // se funde con el que ya existia
+    else ROSTER[k]={...ROSTER[k],n:nn};
+    dbSet('jugadores',ROSTER); pintaAjustes();
+  });
+  sl.querySelectorAll('[data-rh]').forEach(el=>el.onchange=()=>{
+    const k=+el.dataset.rh;
+    ROSTER[k]={...ROSTER[k],h:parseFloat(el.value)||0};
+    dbSet('jugadores',ROSTER);
+  });
+  sl.querySelectorAll('[data-rx]').forEach(el=>el.onclick=()=>{
+    const k=+el.dataset.rx;
+    if(!confirm('¿Quitar a '+ROSTER[k].n+' de tus jugadores?')) return;
+    ROSTER.splice(k,1); dbSet('jugadores',ROSTER); pintaAjustes();
+  });
+  const limpia=document.getElementById('rosLimpia');
+  if(limpia) limpia.onclick=()=>{
+    const b=prefijosSueltos(); if(!b.length) return;
+    if(!confirm('Se quitan '+b.length+' entradas que son el principio de otro nombre:\n\n'+
+      b.map(r=>'· '+r.n).join('\n')+'\n\n¿Seguimos?')) return;
+    const fuera=new Set(b.map(r=>clave(r.n)));
+    ROSTER=ROSTER.filter(r=>!fuera.has(clave(r.n)));
+    dbSet('jugadores',ROSTER); pintaAjustes();
+  };
+
   sl.querySelectorAll('[data-ros]').forEach(el=>el.onclick=()=>{
     const r=libres[+el.dataset.ros];
-    let k=S.players.findIndex((p,i)=>i<n && (!(p.name||'').trim() || /^jugador\s*\d*$/i.test(p.name)));
-    if(k<0) k=n-1;
+    let k=S.players.findIndex((p,i)=>i<n && esHueco(p.name));
+    if(k<0 && n<4){ k=n; S.players[k].on=true; }        // abre un hueco en vez de pisar al ultimo
+    if(k<0){ alert('No queda hueco. Borra un nombre antes de meter a '+r.n+'.'); return; }
     S.players[k]={...S.players[k],name:r.n,hcp:r.h,on:true};
-    save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+    syncRoster(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   });
   sl.querySelectorAll('[data-cn]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.cn;
@@ -1023,8 +1116,25 @@ function pintaAjustes(){
     if(!MODES[S.mode] || k<MODES[S.mode].min) S.mode='medal';
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   });
-  sl.querySelectorAll('[data-n]').forEach(el=>el.oninput=()=>{S.players[+el.dataset.n].name=el.value;save();pintaHoyo();pintaTarjeta();});
-  sl.querySelectorAll('[data-h]').forEach(el=>el.oninput=()=>{S.players[+el.dataset.h].hcp=parseFloat(el.value)||0;save();pintaHoyo();pintaTarjeta();});
+  // firma de lo que se ve en "Tus jugadores": si no cambia, no repintamos
+  // (repintar al salir de un campo se comia el toque siguiente en el movil)
+  const visible = ()=> (ROSTER.length?'1#':'0#') + (editRoster
+    ? ROSTER.map(r=>r.n+'|'+r.h).join(',')
+    : ROSTER.filter(r=>!act().some(p=>clave(p.name)===clave(r.n))).map(r=>r.n+'|'+r.h).join(','));
+  sl.querySelectorAll('[data-n]').forEach(el=>{
+    el.oninput=()=>{ S.players[+el.dataset.n].name=el.value; save(); pintaHoyo(); pintaTarjeta(); };
+    el.onchange=()=>{                     // al salir del campo: aqui se confirma el nombre
+      const i=+el.dataset.n, antes=visible();
+      renombraRoster(el.dataset.prev, el.value, S.players[i].hcp);
+      el.dataset.prev=el.value;
+      syncRoster(); save();
+      if(visible()!==antes) pintaAjustes();
+    };
+  });
+  sl.querySelectorAll('[data-h]').forEach(el=>{
+    el.oninput=()=>{ S.players[+el.dataset.h].hcp=parseFloat(el.value)||0; save(); pintaHoyo(); pintaTarjeta(); };
+    el.onchange=()=>{ const antes=visible(); syncRoster(); save(); if(visible()!==antes) pintaAjustes(); };
+  });
 
   document.getElementById('modeBtns').innerHTML=modsOk().map(([k,m])=>
     `<button class="mode ${S.mode===k?'on':''}" data-mo="${k}"><b>${m.n}</b><span>${m.d}</span></button>`).join('');
@@ -1061,7 +1171,7 @@ function pintaAjustes(){
   sel.innerHTML=campos().map((c,i)=>`<option value="${i}" ${String(S.campo)===String(i)?'selected':''}>${esc(c.n)}</option>`).join('')+
     `<option value="x" ${S.campo==='x'?'selected':''}>Personalizado…</option>`;
   sel.onchange=()=>{
-    const v=sel.value;
+    const v=sel.value; S.base=null;
     if(v==='x'){ S.campo='x'; }
     else { const c=campos()[+v]; S.campo=+v; S.par=[...c.par]; S.si=[...c.si]; S.vc=c.vc; S.sl=c.sl; S.name=c.n; }
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
@@ -1073,22 +1183,79 @@ function pintaAjustes(){
 
   const nb=document.getElementById('newBox');
   nb.classList.toggle('hidden', S.campo!=='x');
+  const upd=document.getElementById('cUpd');
+  const jb = S.campo==='x' && S.base ? EXTRA.findIndex(c=>clave(c.n)===clave(S.base)) : -1;
+  upd.classList.toggle('hidden', jb<0);
   if(S.campo==='x'){
     const nom=document.getElementById('cNom');
+    if(jb>=0){
+      upd.textContent='Actualizar «'+EXTRA[jb].n+'»';
+      upd.onclick=()=>{
+        if(!sorted18(S.si)){ alert('Los hándicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }
+        EXTRA[jb]={...EXTRA[jb],vc:+S.vc||0,sl:+S.sl||0,par:[...S.par],si:[...S.si]};
+        dbSet('campos',EXTRA);
+        S.campo=CAMPOS.length+jb; S.name=EXTRA[jb].n; S.base=null; nom.value='';
+        save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+      };
+    }
     document.getElementById('cSave').onclick=()=>{
       const n=(nom.value||'').trim();
-      if(!n) return;
+      if(!n){ alert('Ponle un nombre al campo.'); return; }
       if(!sorted18(S.si)){ alert('Los hándicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }
-      EXTRA=EXTRA.concat([{n,vc:+S.vc||0,sl:+S.sl||0,par:[...S.par],si:[...S.si]}]);
+      const j=EXTRA.findIndex(c=>clave(c.n)===clave(n));
+      if(j>=0 && !confirm('Ya tienes un campo llamado «'+EXTRA[j].n+'». ¿Lo sustituimos?')) return;
+      const campo={n,vc:+S.vc||0,sl:+S.sl||0,par:[...S.par],si:[...S.si]};
+      if(j>=0) EXTRA[j]=campo; else EXTRA=EXTRA.concat([campo]);
       dbSet('campos',EXTRA);
-      S.campo=campos().length-1; S.name=n;
+      S.campo=CAMPOS.length+(j>=0?j:EXTRA.length-1); S.name=n; S.base=null; nom.value='';
       save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
     };
   }
+
+  // ---- tus campos: renombrar y borrar ----
+  const mc=document.getElementById('misCampos');
+  mc.innerHTML = EXTRA.length
+    ? '<div class="field" style="margin-top:10px">'+CAB('Tus campos','cEdit',editCampos)+
+      (editCampos
+        ? EXTRA.map((c,k)=>`
+          <div class="slot">
+            <div class="nn"><input data-cnm="${k}" value="${esc(c.n)}"></div>
+            <button class="x" data-cx="${k}" aria-label="Borrar ${esc(c.n)}">✕</button>
+          </div>`).join('')+
+          '<p class="note">Para corregir los pares o los hándicaps de hoyo: elige el campo arriba, edítalos y pulsa «Actualizar».</p>'
+        : '<p class="note" style="margin-top:0">'+EXTRA.map(c=>esc(c.n)).join(' · ')+'</p>')+
+      '</div>'
+    : '';
+  const cEdit=document.getElementById('cEdit');
+  if(cEdit) cEdit.onclick=()=>{ editCampos=!editCampos; pintaAjustes(); };
+  mc.querySelectorAll('[data-cnm]').forEach(el=>el.onchange=()=>{
+    const k=+el.dataset.cnm, nn=(el.value||'').trim();
+    if(!nn){ el.value=EXTRA[k].n; return; }
+    if(EXTRA.some((c,j)=>j!==k && clave(c.n)===clave(nn))){
+      alert('Ya tienes otro campo con ese nombre.'); el.value=EXTRA[k].n; return;
+    }
+    const era=EXTRA[k].n;
+    EXTRA[k]={...EXTRA[k],n:nn}; dbSet('campos',EXTRA);
+    if(S.name===era) S.name=nn;
+    if(S.base && clave(S.base)===clave(era)) S.base=nn;
+    save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+  });
+  mc.querySelectorAll('[data-cx]').forEach(el=>el.onclick=()=>{
+    const k=+el.dataset.cx, g=CAMPOS.length+k;
+    if(!confirm('¿Borrar el campo «'+EXTRA[k].n+'»? Las partidas ya guardadas no cambian.')) return;
+    if(S.base && clave(S.base)===clave(EXTRA[k].n)) S.base=null;
+    EXTRA.splice(k,1); dbSet('campos',EXTRA);
+    // el campo de la partida se guarda como posicion en la lista: hay que recolocarlo
+    if(S.campo!=='x'){
+      if(+S.campo===g) S.campo='x';              // era este: la partida sigue con sus pares
+      else if(+S.campo>g) S.campo=+S.campo-1;
+    }
+    save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+  });
   const inf=document.getElementById('cInfo');
   inf.innerHTML = `Par ${parTotal()} · VC ${S.vc||'—'} · slope ${S.sl||'—'}. `+
     (sorted18(S.si)?'':'<b style="color:#F2938A">Los hándicaps de hoyo deben ir del 1 al 18 sin repetir.</b> ')+
-    'Si editas un par o un hándicap, el campo pasa a personalizado y puedes guardarlo con otro nombre.';
+    'Si editas un par o un hándicap, el campo pasa a personalizado: puedes actualizar el tuyo o guardarlo con otro nombre.';
   document.getElementById('courseName').textContent=S.name;
 
   document.getElementById('courseGrid').innerHTML=S.par.map((p,i)=>`
@@ -1114,11 +1281,16 @@ function sorted18(a){
   return t.length===18 && t.every((v,i)=>v===i+1);
 }
 function aCustom(){
-  if(S.campo!=='x'){ const c=campoActual(); S.name=(c?c.n:'Campo')+' (editado)'; S.campo='x'; }
+  if(S.campo!=='x'){
+    const i=+S.campo, c=campoActual();
+    // si venia de uno tuyo, lo recordamos para poder actualizarlo en vez de duplicarlo
+    S.base = i>=CAMPOS.length && EXTRA[i-CAMPOS.length] ? EXTRA[i-CAMPOS.length].n : null;
+    S.name=(c?c.n:'Campo')+' (editado)'; S.campo='x';
+  }
 }
 function nuevaPartida(){
   const keep={players:S.players,mode:S.mode,net:S.net,par:S.par,si:S.si,name:S.name,
-    campo:S.campo,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs};
+    campo:S.campo,base:S.base,hcpMode:S.hcpMode,vc:S.vc,sl:S.sl,pairs:S.pairs};
   S=Object.assign(fresh(),keep); save(); pintaTodo();
 }
 function esc(s){return String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
