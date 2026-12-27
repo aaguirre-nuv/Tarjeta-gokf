@@ -244,6 +244,7 @@ label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
 .slot .nn{flex:1}
 .slot .hh{flex:0 0 92px}
 .slot .x{flex:0 0 46px;height:44px;border-radius:10px;background:var(--surface2);border:1px solid var(--line);font-size:18px;color:var(--muted)}
+.slot .x:disabled{opacity:.25}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .mode{
   border:1px solid var(--line);background:var(--surface2);border-radius:12px;padding:11px 10px;text-align:left;
@@ -1139,6 +1140,7 @@ function pintaAjustes(){
     <div class="slot">
       <div class="nn"><label>Jugador ${i+1}</label><input data-n="${i}" data-prev="${esc(p.name)}" value="${esc(p.name)}" placeholder="Nombre"></div>
       <div class="hh"><label>${S.hcpMode==='exacto'?'Exacto':'Juego'}</label><input data-h="${i}" type="number" step="0.1" inputmode="decimal" value="${p.hcp}"></div>
+      <button class="x" data-qx="${i}" ${n<=2?'disabled':''} aria-label="Quitar a ${esc(p.name)||('el jugador '+(i+1))}">✕</button>
     </div>` : '').join('')+
     (ROSTER.length ? '<div class="field" style="margin-top:2px">'+CAB('Tus jugadores','rosEdit',editRoster)+
       (editRoster
@@ -1190,10 +1192,11 @@ function pintaAjustes(){
     const r=libres[+el.dataset.ros];
     meteJugador(r.n, r.h);
   });
+  sl.querySelectorAll('[data-qx]').forEach(el=>el.onclick=()=>quitaJugador(+el.dataset.qx));
   sl.querySelectorAll('[data-cn]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.cn;
     S.players.forEach((p,i)=>p.on=i<k);
-    if(!MODES[S.mode] || k<MODES[S.mode].min) S.mode='medal';
+    ajustaModo();
     save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
   });
   // firma de lo que se ve en "Tus jugadores": si no cambia, no repintamos
@@ -1361,13 +1364,65 @@ function pintaAjustes(){
   pintaInstala();
 }
 
+/* Los golpes, el Bingo Bango Bongo y las parejas guardan la POSICION del
+   jugador, no su nombre. Asi que recolocar a los jugadores obliga a mover
+   tambien las tres cosas, o los golpes cambiarian de dueno.
+   `orden` son las posiciones viejas en el orden nuevo. */
+function aplicaOrden(orden){
+  const mapa={}; orden.forEach((viejo,nuevo)=>{ mapa[viejo]=nuevo; });
+  S.players = orden.map(k=>S.players[k]);
+  S.scores  = S.scores.map(fila=>orden.map(k=>fila[k]));
+  S.bbb     = S.bbb.map(b=>{
+    const o={};
+    ['bingo','bango','bongo'].forEach(x=>{ o[x] = b[x]==null ? null : mapa[b[x]]; });
+    return o;
+  });
+  S.pairs   = (S.pairs||[]).map(par=>par.map(k=>mapa[k]));
+  normalizaParejas();
+}
+
+/* Las parejas solo valen si reparten a los cuatro; y se dejan con el jugador 1
+   en la primera, que es como las ofrece Ajustes. */
+function normalizaParejas(){
+  const p=S.pairs||[];
+  const todos=[].concat(p[0]||[],p[1]||[]).slice().sort((a,b)=>a-b).join();
+  if(todos!=='0,1,2,3'){ S.pairs=[[0,1],[2,3]]; return; }
+  const a=[...p[0]].sort((x,y)=>x-y), b=[...p[1]].sort((x,y)=>x-y);
+  S.pairs = a[0]===0 ? [a,b] : [b,a];
+}
+
+/* Tras quitar o anadir gente, la modalidad puede dejar de valer. */
+function ajustaModo(){
+  const n=act().length, m=MODES[S.mode];
+  if(!m || n<m.min || n>(m.max||4)) S.mode='medal';
+}
+
+/* Quita a un jugador de la partida: los de abajo suben y el hueco queda al
+   final, listo para el siguiente que entre. */
+function quitaJugador(i){
+  if(act().length<=2){ alert('Hacen falta al menos dos jugadores.'); return; }
+  const quien=(S.players[i].name||'').trim()||('Jugador '+(i+1));
+  if(S.scores.some(f=>f[i]!=null) &&
+     !confirm('«'+quien+'» tiene golpes apuntados. ¿Lo quitas de la partida?')) return;
+  const idx=S.players.map((p,k)=>k);
+  const orden=idx.filter(k=>k!==i && S.players[k].on)
+    .concat(idx.filter(k=>k!==i && !S.players[k].on), [i]);
+  aplicaOrden(orden);
+  // el que sale se va al ultimo sitio: se vacia del todo
+  S.players[3]={name:'',hcp:18,on:false};
+  S.scores.forEach(f=>{ f[3]=null; });
+  S.bbb.forEach(b=>{ ['bingo','bango','bongo'].forEach(x=>{ if(b[x]===3) b[x]=null; }); });
+  ajustaModo();
+  save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+}
+
 /* Mete a alguien en la partida. Abre un hueco si hace falta, en vez de pisar
    al ultimo jugador en silencio. */
 function meteJugador(nombre,hcp){
   const n=act().length;
   let k=S.players.findIndex((p,i)=>i<n && esHueco(p.name));
   if(k<0 && n<4){ k=n; S.players[k].on=true; }
-  if(k<0){ alert('No queda hueco. Borra un nombre antes de meter a '+nombre+'.'); return; }
+  if(k<0){ alert('Ya sois cuatro. Quita a alguien con ✕ antes de meter a '+nombre+'.'); return; }
   S.players[k]={...S.players[k],name:nombre,hcp:(hcp==null?18:hcp),on:true};
   syncRoster(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
 }
