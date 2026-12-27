@@ -750,7 +750,8 @@ function parejasCalc(){
   return {res,tot,ac};
 }
 function nombrePareja(k){
-  return S.pairs[k].map(i=>corto(S.players[i]?{...S.players[i],i}:{i}).split(' ')[0]).join(' + ');
+  const m=motes();
+  return S.pairs[k].map(i=>m[i]||corto(S.players[i]?{...S.players[i],i}:{i})).join(' + ');
 }
 
 function totales(){
@@ -935,6 +936,33 @@ function pintaLead(){
       <div class="ltot">${Math.round(p.pts*10)/10}</div>
     </div>`;
   }).join('');
+}
+
+/* Etiquetas cortas para las parejas. El nombre de pila basta, salvo que dos
+   jugadores lo compartan: entonces se anade la inicial del apellido, y si aun
+   asi coinciden, el numero de jugador. Antes se cortaba por el primer espacio
+   y dos Alvaros salian como "Alvaro+Alvaro". */
+function motes(){
+  const A=act();
+  const palabras=i=>corto({...S.players[i],i}).trim().split(/\s+/);
+  const out={};
+  A.forEach(p=>{ out[p.i]=palabras(p.i)[0]; });
+  const repetidos=()=>{
+    const c={};
+    A.forEach(p=>{ const k=clave(out[p.i]); c[k]=(c[k]||0)+1; });
+    return A.filter(p=>c[clave(out[p.i])]>1);
+  };
+  for(let n=1;n<4;n++){
+    const ch=repetidos(); if(!ch.length) return out;
+    let cambio=false;
+    ch.forEach(p=>{
+      const w=palabras(p.i);
+      if(n<w.length){ out[p.i]=w.slice(0,n).join(' ')+' '+w[n][0]+'.'; cambio=true; }
+    });
+    if(!cambio) break;
+  }
+  repetidos().forEach(p=>{ out[p.i]=out[p.i]+' ('+(p.i+1)+')'; });
+  return out;
 }
 
 function corto(p,n){
@@ -1139,14 +1167,20 @@ function pintaAjustes(){
   const sl=document.getElementById('slots');
   const libres=ROSTER.filter(r=>!act().some(p=>clave(p.name)===clave(r.n)));
   const basura=prefijosSueltos();
-  sl.innerHTML='<div class="field"><label>¿Cuántos jugáis?</label>'+
+  const minJug = S.iniciada ? 2 : 0;   // en la creacion se puede vaciar del todo
+  sl.innerHTML='<div class="field">'+
+    (n && !S.iniciada
+      ? CAB('¿Cuántos jugáis?','vaciaJug',false).replace('>Editar<','>Vaciar<')
+      : '<label>¿Cuántos jugáis?</label>')+
     '<div class="chips">'+[2,3,4].map(k=>
-      `<button class="chip ${n===k?'on':''}" data-cn="${k}">${k}</button>`).join('')+'</div></div>'+
+      `<button class="chip ${n===k?'on':''}" data-cn="${k}">${k}</button>`).join('')+'</div>'+
+    (n?'':'<p class="note" style="margin-bottom:0">Elige cuántos jugáis, o toca a alguien de tus jugadores o de Cuartillos.</p>')+
+    '</div>'+
     S.players.map((p,i)=> i<n ? `
     <div class="slot">
       <div class="nn"><label>Jugador ${i+1}</label><input data-n="${i}" data-prev="${esc(p.name)}" value="${esc(p.name)}" placeholder="Nombre"></div>
       <div class="hh"><label>${S.hcpMode==='exacto'?'Exacto':'Juego'}</label><input data-h="${i}" type="number" step="0.1" inputmode="decimal" value="${p.hcp}"></div>
-      <button class="x" data-qx="${i}" ${n<=2?'disabled':''} aria-label="Quitar a ${esc(p.name)||('el jugador '+(i+1))}">✕</button>
+      <button class="x" data-qx="${i}" ${n<=minJug?'disabled':''} aria-label="Quitar a ${esc(p.name)||('el jugador '+(i+1))}">✕</button>
     </div>` : '').join('')+
     (ROSTER.length ? '<div class="field" style="margin-top:2px">'+CAB('Tus jugadores','rosEdit',editRoster)+
       (editRoster
@@ -1199,6 +1233,8 @@ function pintaAjustes(){
     meteJugador(r.n, r.h);
   });
   sl.querySelectorAll('[data-qx]').forEach(el=>el.onclick=()=>quitaJugador(+el.dataset.qx));
+  const vj=document.getElementById('vaciaJug');
+  if(vj) vj.onclick=vaciaJugadores;
   sl.querySelectorAll('[data-cn]').forEach(el=>el.onclick=()=>{
     const k=+el.dataset.cn;
     S.players.forEach((p,i)=>p.on=i<k);
@@ -1225,7 +1261,10 @@ function pintaAjustes(){
     el.onchange=()=>{ const antes=visible(); syncRoster(); save(); if(visible()!==antes) pintaAjustes(); };
   });
 
-  document.getElementById('modeBtns').innerHTML=modsOk().map(([k,m])=>
+  const mok=modsOk();
+  document.getElementById('modeBtns').innerHTML = !mok.length
+    ? '<p class="note" style="margin:0;grid-column:1/-1">Primero di qui\u00e9n juega: la modalidad depende de cu\u00e1ntos sois.</p>'
+    : mok.map(([k,m])=>
     `<button class="mode ${S.mode===k?'on':''}" data-mo="${k}"><b>${m.n}</b><span>${m.d}</span></button>`).join('');
   document.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{
     S.mode=b.dataset.mo; save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
@@ -1233,7 +1272,7 @@ function pintaAjustes(){
   const pb=document.getElementById('pairBox');
   if(S.mode==='parejas' && act().length===4){
     const combos=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
-    const nm=i=>corto({...S.players[i],i}).split(' ')[0];
+    const m=motes(), nm=i=>m[i]||corto({...S.players[i],i});
     const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     pb.innerHTML='<label>Parejas</label><div class="chips wrap">'+combos.map((c,k)=>
       `<button class="chip ${igual(c,S.pairs)?'on':''}" data-pr="${k}">${esc(nm(c[0][0])+'+'+nm(c[0][1]))} vs ${esc(nm(c[1][0])+'+'+nm(c[1][1]))}</button>`
@@ -1432,7 +1471,10 @@ function ajustaModo(){
 /* Quita a un jugador de la partida: los de abajo suben y el hueco queda al
    final, listo para el siguiente que entre. */
 function quitaJugador(i){
-  if(act().length<=2){ alert('Hacen falta al menos dos jugadores.'); return; }
+  // en la creacion se puede quitar a todos; en marcha, no por debajo de dos
+  if(act().length <= (S.iniciada?2:0)){
+    alert('La partida ya est\u00e1 en marcha: hacen falta al menos dos jugadores.'); return;
+  }
   const quien=(S.players[i].name||'').trim()||('Jugador '+(i+1));
   if(S.scores.some(f=>f[i]!=null) &&
      !confirm('«'+quien+'» tiene golpes apuntados. ¿Lo quitas de la partida?')) return;
@@ -1459,6 +1501,20 @@ function meteJugador(nombre,hcp){
   syncRoster(); save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
 }
 
+/* Quita a todos de una vez. Solo en la creacion: con la partida en marcha
+   para eso esta "Descartar sin guardar", que ademas avisa de lo que se pierde. */
+function vaciaJugadores(){
+  if(S.iniciada || !act().length) return;
+  const quienes=act().map(p=>(p.name||'').trim()).filter(Boolean);
+  if(quienes.length && !confirm('\u00bfQuitar a '+quienes.join(', ')+' de la partida?')) return;
+  S.players=[0,1,2,3].map(()=>({name:'',hcp:18,on:false}));
+  S.scores=Array.from({length:18},()=>[null,null,null,null]);
+  S.bbb=Array.from({length:18},()=>({bingo:null,bango:null,bongo:null}));
+  S.pairs=[[0,1],[2,3]];
+  ajustaModo();
+  save(); pintaAjustes(); pintaHoyo(); pintaTarjeta();
+}
+
 let buscaJug='';
 function pintaCuartillos(){
   const box=document.getElementById('cuartBox'); if(!box) return;
@@ -1471,7 +1527,8 @@ function pintaCuartillos(){
     '<div class="chips wrap2 listaj" id="cuartLista" style="margin-top:10px"></div>'+
     '<p class="note" id="cuartPie">Escribe un nombre para buscar entre los '+js.length+
       ' de la temporada '+(CUART.temporada||'')+', y t\u00f3calo para meterlo en la partida. '+
-      (fechas.length?'H\u00e1ndicaps federados al '+fechas[fechas.length-1].split('-').reverse().join('-')+'.':'')+'</p>'+
+      (fechas.length?'H\u00e1ndicaps al '+fechas[fechas.length-1].split('-').reverse().join('-')+
+        '; el de quien hace tiempo que no juega es anterior.':'')+'</p>'+
     '<button class="chip sm" id="cuartRef" style="width:100%">Actualizar desde Cuartillos</button>';
   const inp=document.getElementById('cuartBusca');
   inp.oninput=()=>{ buscaJug=inp.value; pintaListaCuart(); };
@@ -1497,7 +1554,7 @@ function pintaListaCuart(){
 /* Mismo criterio que herramientas/importar_cuartillos.py: si cambias uno,
    cambia el otro. Esto es el "puntero": baja los datos de verdad cuando hay
    cobertura y los guarda en el movil, por encima de la copia del repo. */
-function derivaCuartillos(camp,jug,hcp){
+function derivaCuartillos(camp,jug,hcp,tarjetas){
   const porClave={};
   camp.hoyos.forEach(h=>{ (porClave[h.campoBarra]=porClave[h.campoBarra]||{})[h.hoyo]=h; });
   const cs=[];
@@ -1512,23 +1569,35 @@ function derivaCuartillos(camp,jug,hcp){
       vc:Math.round(s.valorCampoTotal*10)/10, sl:+s.valorSlopeTotal, par, si});
   });
   cs.sort((a,b)=>a.campo.localeCompare(b.campo)||a.n.localeCompare(b.n));
+  /* El handicap sale de dos sitios y gana la fecha mas reciente:
+     handicaps.json son las actualizaciones federativas, pero llevan sin
+     tocarse desde 2025-11; el campo hcp de cada tarjeta es el handicap con
+     el que se jugo ese torneo, y eso si esta al dia. */
   const ultimo={};
-  hcp.slice().sort((a,b)=>a.fecha<b.fecha?-1:1).forEach(h=>{ ultimo[h.nombre]=h; });
+  const pon=(n,f,h)=>{ if(!n||!f||h==null) return;
+    if(!ultimo[n] || f>ultimo[n][0]) ultimo[n]=[f,h]; };
+  hcp.forEach(x=>pon(x.nombre,x.fecha,x.handicap));
+  (tarjetas||[]).forEach(l=>(l||[]).forEach(x=>pon(x.nombre,x.fecha,x.hcp)));
   const temporada=Math.max.apply(null,jug.map(j=>j.temporada));
   const js=jug.filter(j=>j.temporada===temporada && j.tipoParticipacion!=='No')
-    .map(j=>({n:j.nombre, h:ultimo[j.nombre]?ultimo[j.nombre].handicap:null,
-              f:ultimo[j.nombre]?ultimo[j.nombre].fecha:null}))
+    .map(j=>({n:j.nombre, h:ultimo[j.nombre]?ultimo[j.nombre][1]:null,
+              f:ultimo[j.nombre]?ultimo[j.nombre][0]:null}))
     .sort((a,b)=>a.n.localeCompare(b.n));
   return {generado:new Date().toISOString().slice(0,10),
           origen:'aaguirre-nuv/cuartillos-golf-', temporada, campos:cs, jugadores:js};
 }
 function refrescaCuartillos(btn){
   const base='https://aaguirre-nuv.github.io/cuartillos-golf-/datos/';
+  const baja=f=>fetch(base+f,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error(f); return r.json(); });
+  const quizas=f=>baja(f).catch(()=>[]);     // esa temporada puede no existir
   btn.disabled=true; btn.textContent='Descargando\u2026';
-  Promise.all(['campos.json','jugadores.json','handicaps.json'].map(f=>
-    fetch(base+f,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error(f); return r.json(); })
-  )).then(([camp,jug,hcp])=>{
-    const d=derivaCuartillos(camp,jug,hcp);
+  // primero los jugadores, que dicen cual es la temporada en curso
+  baja('jugadores.json').then(jug=>{
+    const t=Math.max.apply(null,jug.map(j=>j.temporada));
+    return Promise.all([baja('campos.json'),jug,baja('handicaps.json'),
+      quizas('tarjetas_'+(t-1)+'.json'),quizas('tarjetas_'+t+'.json')]);
+  }).then(([camp,jug,hcp,ta,tb])=>{
+    const d=derivaCuartillos(camp,jug,hcp,[ta,tb]);
     if(!d.campos.length && !d.jugadores.length) throw new Error('vacio');
     CUART=d; dbSet('cuartillos',d); invalidaCampos(); pintaTodo();
   }).catch(()=>{
@@ -1539,6 +1608,7 @@ function refrescaCuartillos(btn){
 
 /* De la pantalla de creacion al modo de juego. */
 function empiezaPartida(){
+  if(act().length<2){ alert('Hacen falta al menos dos jugadores para empezar.'); return; }
   const sin=act().filter(p=>esHueco(p.name));
   if(sin.length){ alert('Pon el nombre de los '+act().length+' jugadores antes de empezar.'); return; }
   if(!sorted18(S.si)){ alert('Los h\u00e1ndicaps de los hoyos deben ir del 1 al 18 sin repetir.'); return; }

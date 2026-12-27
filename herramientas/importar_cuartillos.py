@@ -6,10 +6,16 @@ genera una instantánea pequeña que viaja en el repo. Dentro de la app hay un
 botón para refrescarla cuando sí hay señal.
 
 De campos.json salen las tarjetas oficiales (par y hándicap de cada hoyo,
-valor de campo y slope por juego de barras). De jugadores.json y
-handicaps.json, los socios de la temporada con su hándicap federado más
-reciente. No se copia nada más: la licencia y el nombre completo se quedan
+valor de campo y slope por juego de barras). De jugadores.json, los socios de
+la temporada. No se copia nada más: la licencia y el nombre completo se quedan
 donde están.
+
+El hándicap sale de DOS sitios, quedándose con la fecha más reciente:
+handicaps.json tiene las actualizaciones federativas, pero lleva sin tocarse
+desde el 2025-11-22, así que por sí solo da datos de hace más de un año. Las
+tarjetas guardan el hándicap con el que cada uno jugó cada torneo (campo hcp),
+y esas sí están al día. Con la temporada en curso y la anterior basta: sale lo
+mismo que mirando las seis, y así la app puede refrescarlo sin bajarse 1,7 MB.
 
     python3 herramientas/importar_cuartillos.py                  # repo al lado
     python3 herramientas/importar_cuartillos.py --repo ../otro
@@ -57,10 +63,25 @@ def campos(datos):
     return salida, descartados
 
 
-def jugadores(jug, hcp, temporada):
-    ultimo = {}
-    for h in sorted(hcp, key=lambda x: x['fecha']):      # el último por fecha gana
-        ultimo[h['nombre']] = h
+def ultimo_handicap(hcp, tarjetas):
+    """El hándicap más reciente de cada jugador, mire donde mire."""
+    u = {}
+
+    def pon(nombre, fecha, h):
+        if not nombre or not fecha or h is None:
+            return
+        if nombre not in u or fecha > u[nombre][0]:
+            u[nombre] = (fecha, h)
+
+    for x in hcp:
+        pon(x.get('nombre'), x.get('fecha'), x.get('handicap'))
+    for lista in tarjetas:
+        for x in lista:
+            pon(x.get('nombre'), x.get('fecha'), x.get('hcp'))
+    return u
+
+
+def jugadores(jug, ultimo, temporada):
     salida = []
     for j in jug:
         if j.get('temporada') != temporada:
@@ -69,8 +90,8 @@ def jugadores(jug, hcp, temporada):
             continue
         u = ultimo.get(j['nombre'])
         salida.append({'n': j['nombre'],
-                       'h': u['handicap'] if u else None,
-                       'f': u['fecha'] if u else None})
+                       'h': u[1] if u else None,
+                       'f': u[0] if u else None})
     salida.sort(key=lambda p: p['n'])
     return salida
 
@@ -91,8 +112,14 @@ def main():
     hcp = carga('handicaps.json', a.repo, a.url)
 
     temporada = a.temporada or max(j['temporada'] for j in jug)
+    tarjetas = []
+    for t in (temporada - 1, temporada):
+        try:
+            tarjetas.append(carga('tarjetas_%d.json' % t, a.repo, a.url))
+        except Exception:
+            pass                                          # esa temporada puede no existir
     cs, descartados = campos(camp)
-    js = jugadores(jug, hcp, temporada)
+    js = jugadores(jug, ultimo_handicap(hcp, tarjetas), temporada)
 
     out = {'generado': date.today().isoformat(),
            'origen': 'aaguirre-nuv/cuartillos-golf-',
@@ -109,12 +136,12 @@ def main():
         print('  descartados: %d' % len(descartados))
         for k, m in descartados[:10]:
             print('    - %s: %s' % (k, m))
-    print('  jugadores de %d: %d · sin hándicap federado: %d' % (temporada, len(js), len(sin)))
+    print('  jugadores de %d: %d · sin hándicap: %d' % (temporada, len(js), len(sin)))
     if sin:
         print('    ' + ', '.join(sin))
     fechas = [p['f'] for p in js if p['f']]
     if fechas:
-        print('  hándicap más reciente: %s' % max(fechas))
+        print('  hándicap más reciente: %s · más antiguo: %s' % (max(fechas), min(fechas)))
 
 
 if __name__ == '__main__':
