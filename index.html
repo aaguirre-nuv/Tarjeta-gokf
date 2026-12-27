@@ -372,6 +372,8 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
     <div id="statNow"></div>
     <div class="sect-title">Histórico</div>
     <div id="statHist"></div>
+    <div class="sect-title hidden" id="instalaTit">La app en el móvil</div>
+    <div class="card hidden" id="instalaBox"></div>
   </section>
 
   <!-- ===== VISTA AJUSTES ===== -->
@@ -422,9 +424,6 @@ nav button.on{color:var(--yellow);border-top-color:var(--yellow)}
         <button class="sw" id="swNet" aria-label="Jugar con hándicap"><i></i></button>
       </div>
     </div>
-
-    <div class="sect-title hidden" id="instalaTit">La app en el móvil</div>
-    <div class="card hidden" id="instalaBox"></div>
 
     <div class="card" id="accionesBox"></div>
   </section>
@@ -1056,6 +1055,7 @@ function pintaTarjeta(){
 function pintaStats(){
   const cont=document.getElementById('statNow');
   if(!cont) return;
+  pintaInstala();   // vive aqui: mas abajo hay un return si aun no hay datos
   const A=act().map(p=>({...p,m:metricas(p.i)})).filter(p=>p.m.n>0);
   const sp=v=>(v>0?'+':v===0?'E':'')+(v!==0?v:'');
   const med=(a)=>a[1]?(a[0]/a[1]>=0?'+':'')+(a[0]/a[1]).toFixed(1):'—';
@@ -1394,7 +1394,6 @@ function pintaAjustes(){
   }
 
   pintaCuartillos();
-  pintaInstala();
 }
 
 /* Los golpes, el Bingo Bango Bongo y las parejas guardan la POSICION del
